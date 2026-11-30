@@ -857,12 +857,35 @@ impl Reading {
             && self.search.read().active().is_none()
     }
 
+    /// Whether mark-all-read, with nothing unread, still clears All Unread of what was
+    /// read one by one: the list's read rows but the open article's, and the sidebar's
+    /// emptied rows.
+    fn mark_all_clears(&self) -> bool {
+        let selection = self.selection.read().clone();
+        if selection.view != View::Unread || selection.scope != Scope::All {
+            return false;
+        }
+        // Before the library's guard: reading `pinned` may recompute it, which reads
+        // the library.
+        let pinned = (self.pinned)();
+        let open = self.article.read().as_ref().map(|a| a.id.clone());
+        let lists_read = self
+            .articles
+            .read()
+            .rows
+            .iter()
+            .any(|a| open.as_ref() != Some(&a.id));
+        let lib = self.library.read();
+        let counts = &lib.counts.unread_by_feed;
+        lists_read || pinned.iter().any(|id| !counts.contains_key(id))
+    }
+
     /// Marks all as read, asking first when the settings say so. The question doesn't
     /// open while Add Feed is busy, which it can't replace. With nothing unread, it
-    /// only moves on, without asking.
+    /// only moves on, or clears All Unread, without asking.
     fn request_mark_all(self, app: &App) {
         if self.unread_count() == 0 {
-            if self.mark_all_moves_on() {
+            if self.mark_all_moves_on() || self.mark_all_clears() {
                 self.mark_all_read(app);
             }
             return;
@@ -879,7 +902,7 @@ impl Reading {
     /// In Unread, the next row with unread articles is then selected, or All Unread,
     /// and the open article closes. With All Unread already selected, the list empties
     /// at once, except for the article being read, and the sidebar's emptied feeds and
-    /// folders go.
+    /// folders go, as do those read one by one.
     fn mark_all_read(mut self, app: &App) {
         if *self.overlay.peek() == Overlay::MarkAll {
             self.overlay.set(Overlay::None);
@@ -911,8 +934,8 @@ impl Reading {
         }
         let Selection { view, scope } = self.selection.peek().clone();
         // All Unread stays selected, and its emptied rows go once the pins are taken
-        // again, as the mark's change arrives: with nothing marked, none does.
-        let stays = scope == Scope::All && view == View::Unread && !ids.is_empty();
+        // again, as the mark's change arrives.
+        let stays = scope == Scope::All && view == View::Unread;
         if !stays && !self.mark_all_moves_on() {
             return;
         }
@@ -942,6 +965,11 @@ impl Reading {
             if let Some(leaving) = leaving.filter(|l| !l.feeds.is_empty()) {
                 self.leave(leaving);
             }
+        }
+        // With nothing marked, no change arrives: counted here instead, which empties
+        // the list of its read rows and takes the pins again.
+        if stays && ids.is_empty() {
+            self.cache.write().cleared += 1;
         }
     }
 
