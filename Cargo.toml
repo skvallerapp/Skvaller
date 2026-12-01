@@ -18,13 +18,13 @@ skvaller-core = { path = "crates/skvaller-core", version = "0.1.0" }
 # <select> (upstream PR #1321), a masked <input type=password>, iframe scrolling through
 # MountedData, an app-set HTTP client, request filter and URL schemes, a 32 MB cap on
 # decoded images, a wheel event's phase and source, button releases outside the window,
-# redraws on a system theme change, more than one window, a window hidden rather than
-# closed by its close button, glyph caching so emoji don't
+# redraws on a system theme change, more than one window, a window whose close button
+# the app handles, glyph caching so emoji don't
 # panic Vello GPU, the bullet font kept with an embedder's fonts, word and line selection
 # on double and triple click in page text, and smaller fixes.
 # The fork pins AnyRender to 814e100d: AnyRender's main renamed anyrender_vello_hybrid
 # to anyrender_vello_gpu and changed its API.
-dioxus-native = { git = "https://github.com/SinderC/blitz", rev = "83aa9e07", default-features = false }
+dioxus-native = { git = "https://github.com/SinderC/blitz", rev = "1a4e7c22", default-features = false }
 
 dirs = "7.0.0"
 icu_calendar = { version = "2.4.0", default-features = false }
@@ -35,11 +35,11 @@ jiff = "1.0.0"
 mimalloc = "0.1.48"
 # The macOS menu bar: Dioxus Native has none of its own.
 muda = { version = "0.20.0", default-features = false }
-# The Dock's unread badge (badge.rs) and reopening the window from the Dock
-# (reopen.rs): already in the tree through muda and winit.
+# The Dock's unread badge (badge.rs) and the main window's macOS behaviour
+# (mac_window.rs): already in the tree through muda and winit.
 objc2 = { version = "0.6.5", default-features = false, features = ["std"] }
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSDockTile", "NSResponder"] }
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSDockTile", "NSResponder", "NSView", "NSWindow"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSNotification", "NSString"] }
 parley = { version = "0.12.0", default-features = false, features = ["std"] }
 rfd = "0.17.2"
 serde = { version = "1.0.229", default-features = false }

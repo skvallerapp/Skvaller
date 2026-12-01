@@ -1520,7 +1520,7 @@ pub fn Root() -> Element {
     let settings = use_context_provider(SettingsWindow::default);
     crate::badge::use_unread_badge(&app, &live);
     #[cfg(target_os = "macos")]
-    crate::reopen::use_reopen(&window);
+    crate::mac_window::use_mac_window(&window);
     #[cfg(target_os = "macos")]
     crate::menu::use_menu_bar(&app, reading.account, live.revision, {
         let (app, window) = (Arc::clone(&app), Arc::clone(&window));
