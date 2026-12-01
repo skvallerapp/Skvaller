@@ -23,6 +23,8 @@ mod live;
 mod menu;
 mod overscroll;
 mod place;
+#[cfg(target_os = "macos")]
+mod reopen;
 mod scale;
 mod settings;
 #[cfg(target_os = "linux")]
@@ -116,7 +118,9 @@ fn run() -> Result<(), String> {
         .with_protocol(
             thumbs::SCHEME,
             Arc::new(thumbs::Thumbnails(Arc::clone(&app))),
-        );
+        )
+        // A Mac app keeps running with its window closed, back from the Dock (reopen.rs).
+        .with_hide_on_close(cfg!(target_os = "macos"));
     appearance::wait_for_first_answer();
     let context = Arc::clone(&app);
     dioxus_native::launch_cfg(

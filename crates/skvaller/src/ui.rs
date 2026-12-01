@@ -1497,10 +1497,19 @@ pub fn Root() -> Element {
     // The active account, as changed elsewhere: one added or removed in Settings.
     use_effect({
         let app = Arc::clone(&app);
+        #[cfg(target_os = "macos")]
+        let window = Arc::clone(&window);
         move || {
             (live.revision)();
             let (active, shown) = (app.active(), reading.account.peek().clone());
             if active != shown {
+                // The last account gone, Settings closes and the main window asks to add
+                // one, so it shows, closed or not.
+                #[cfg(target_os = "macos")]
+                if active.is_none() {
+                    window.set_visible(true);
+                    window.focus_window();
+                }
                 reading.show_account(&app, active);
                 // The add-account screen, gone, took the focused field with it.
                 reading.refocus();
@@ -1511,19 +1520,31 @@ pub fn Root() -> Element {
     let settings = use_context_provider(SettingsWindow::default);
     crate::badge::use_unread_badge(&app, &live);
     #[cfg(target_os = "macos")]
+    crate::reopen::use_reopen(&window);
+    #[cfg(target_os = "macos")]
     crate::menu::use_menu_bar(&app, reading.account, live.revision, {
-        let app = Arc::clone(&app);
-        move |command| reading.run(&app, command)
+        let (app, window) = (Arc::clone(&app), Arc::clone(&window));
+        move |command| {
+            // An account picked shows in the main window, closed or not.
+            if matches!(command, Command::Account(_)) {
+                window.set_visible(true);
+                window.focus_window();
+            }
+            reading.run(&app, command);
+        }
     });
-    // Settings closes with the main window, as the app does. The list follows the
-    // window's size: its width may squeeze the list, its height the list's viewport.
+    // Settings closes with the main window, as the app does, but on macOS, where the
+    // app and Settings outlive it. The list follows the window's size: its width may
+    // squeeze the list, its height the list's viewport.
     use_window_event({
         let (settings, windows) = (settings.clone(), windows.clone());
         let window = Arc::clone(&window);
         move |event, _| {
             use dioxus_native::winit::event::WindowEvent;
             match event {
-                WindowEvent::CloseRequested => settings.close(&windows),
+                WindowEvent::CloseRequested if !cfg!(target_os = "macos") => {
+                    settings.close(&windows);
+                }
                 // A new scale factor, which may keep the surface's size.
                 WindowEvent::SurfaceResized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                     let size = window_size(&*window);

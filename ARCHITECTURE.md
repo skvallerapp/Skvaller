@@ -179,6 +179,8 @@ The windows, in Dioxus Native (Blitz).
   Unity's `LauncherEntry` signal for `skvaller.desktop` on Linux (in `crates/skvaller`,
   with its icon; `chrome` gives the Wayland window the matching app ID), and on Windows a
   red circle it draws itself, set as the taskbar button's overlay icon.
+- `reopen`: the macOS app delegate. A click on the Dock icon shows the main window
+  again.
 - `spin`: when the sync icon turns and stops, as plain state.
 - `i18n`, `dates`, `fonts`, `icons`, `shortcuts`: text, date formats, font stacks,
   icons and keys: the bindings, the app's chords, the system's chords a shortcut
@@ -202,6 +204,11 @@ The windows, in Dioxus Native (Blitz).
 - **One copy of the app at a time.** `main` locks `skvaller.lock` in the data folder
   before loading: a second copy would save its own config over the first's and sync
   the same caches. A second launch exits.
+- **On macOS, the app outlives its closed window.** Closing the main window hides it
+  (the Blitz fork's `with_hide_on_close`): sync and the badge go on, and the Dock icon
+  or picking an account in the Accounts menu shows it again, as does removing the last
+  account, which closes Settings. The app runs until Quit.
+  Settings still closes for real.
 - **One `VirtualDom` per window.** Windows share only the `Arc<App>` they're given.
   Each follows the app through `live::use_live`, `live::use_cache_changes` and its own
   `subscribe()`.
