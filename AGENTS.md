@@ -18,6 +18,8 @@ commit to it unless asked.
 - `skvaller`: the window, in Dioxus Native (Blitz). The article renders in an
   `<iframe srcdoc>`, its own document. `--import-opml <file>` adds test feeds to a
   local account; `--seed-test <count>` adds synthetic articles.
+- `skvaller-ffi` and `android/`: the Android app, in Kotlin and Jetpack Compose, calling
+  `skvaller-app` through UniFFI. `scripts/android-build.sh` builds it.
 - `locales/`: the app's text, one JSON file per language, carried over from the Tauri
   version. `en.json` is the source.
 

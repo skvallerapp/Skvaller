@@ -29,7 +29,8 @@ How Skvaller fits together. Each module's details are in its module docs (`//!`)
 
 ## Crates
 
-Dependencies go one way: `skvaller` → `skvaller-app` → `skvaller-core`.
+Dependencies go one way: `skvaller` → `skvaller-app` → `skvaller-core`, and
+`skvaller-ffi` → `skvaller-app` for Android.
 
 ### `skvaller-core`
 
@@ -189,6 +190,18 @@ The windows, in Dioxus Native (Blitz).
   can't take, and how the arrow keys move a menu's highlight, shared by the window's
   menus and `dropdown`. Text fields hand the window only the app's chords, so a
   shortcut never fires while typing.
+
+### `skvaller-ffi` and `android/`
+
+The Android app. `skvaller-ffi` is a `UniFFI` mirror of `App` with no logic of its own:
+`Skvaller` owns the `App` and the Tokio runtime its syncs run on, its reads come from the
+cache, and the calls that may wait for the network block, so Kotlin calls everything off
+the main thread. `watch` hands a Kotlin listener each `Change`. Its one JNI function,
+`Native.initTls`, gives `rustls-platform-verifier` the app's `Context`: on Android reqwest
+checks certificates against the system's trust store through the JVM.
+`scripts/android-build.sh` builds the library for arm64 into `android/app/src/main/jniLibs`,
+generates the Kotlin bindings from it, and builds the APK with Gradle. Both are left out
+of git.
 
 ## Runtime
 

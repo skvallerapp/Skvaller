@@ -1,0 +1,37 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+android {
+    namespace = "io.github.skvallerapp.skvaller"
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
+
+    defaultConfig {
+        applicationId = "io.github.skvallerapp.skvaller"
+        minSdk = 26
+        targetSdk = 37
+        versionCode = 1
+        versionName = "0.1.0"
+        // The Rust library is built for arm64 only (scripts/android-build.sh).
+        ndk { abiFilters += "arm64-v8a" }
+    }
+
+    buildFeatures {
+        compose = true
+    }
+}
+
+dependencies {
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    // UniFFI's Kotlin bindings call the Rust library through JNA.
+    implementation("net.java.dev.jna:jna:5.19.1@aar")
+    // Must be the version of rustls-platform-verifier-android in Cargo.lock.
+    implementation("org.rustls:rustls-platform-verifier:0.2.0")
+}

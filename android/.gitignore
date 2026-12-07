@@ -1,0 +1,7 @@
+.kotlin/
+.gradle/
+build/
+local.properties
+# Built by scripts/android-build.sh from crates/skvaller-ffi
+app/src/main/jniLibs/
+app/src/main/kotlin/uniffi/

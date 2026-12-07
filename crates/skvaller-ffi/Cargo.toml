@@ -1,0 +1,37 @@
+[package]
+name = "skvaller-ffi"
+description = "Skvaller's app layer for the Android app, through UniFFI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "../../README.md"
+keywords = ["rss", "feed-reader"]
+categories = ["api-bindings"]
+publish = false
+
+[lib]
+# cdylib: the .so the Android app loads; lib: for the bindgen below.
+crate-type = ["cdylib", "lib"]
+
+[[bin]]
+# Generates the Kotlin bindings from the built library (scripts/android-build.sh).
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+
+[dependencies]
+skvaller-app.workspace = true
+skvaller-core.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "net"] }
+uniffi = { version = "0.33.0", features = ["cli"] }
+
+# The certificate verifier reqwest uses on Android calls into the JVM: the app hands it
+# its Context once, through `Native.initTls`.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { version = "0.22.4", default-features = false }
+rustls-platform-verifier = "0.7.1"
+
+[lints]
+workspace = true
