@@ -19,6 +19,12 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
 
+    buildTypes {
+        // Signed with the debug key until there is a release key, so it installs over
+        // the debug build and keeps its data.
+        release { signingConfig = signingConfigs.getByName("debug") }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
