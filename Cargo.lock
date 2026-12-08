@@ -6305,6 +6305,7 @@ dependencies = [
  "html5ever",
  "image",
  "keyring",
+ "keyring-core",
  "opml",
  "reqwest",
  "rusqlite",

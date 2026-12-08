@@ -15,5 +15,6 @@ class SkvallerApplication : Application() {
         Keyring.initializeNdkContext(applicationContext)
         I18n.load(this)
         store = Store(this)
+        SyncWorker.schedule(this)
     }
 }

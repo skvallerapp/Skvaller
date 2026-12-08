@@ -140,6 +140,35 @@ impl App {
         })
     }
 
+    /// Syncs every account that syncs every so many minutes and is due, and returns a
+    /// wait that ends when they are done. For work the system runs on its own schedule
+    /// while the app isn't open, such as Android's: it may run a little early, so a
+    /// minute early counts as due.
+    ///
+    /// # Panics
+    ///
+    /// When [`App::start_sync`] hasn't run.
+    pub fn sync_due(self: &Arc<Self>) -> impl Future<Output = ()> + use<> {
+        let now = now_secs().saturating_mul(1000);
+        let syncs: Vec<_> = self
+            .accounts()
+            .into_iter()
+            .filter(|account| {
+                let SyncSchedule::Every(minutes) = account.sync else {
+                    return false;
+                };
+                let last = self.status(&account.id).ok().and_then(|s| s.last_sync);
+                is_due(minutes, last, now)
+            })
+            .filter_map(|account| self.sync_now(&account.id).ok())
+            .collect();
+        async move {
+            for sync in syncs {
+                sync.await;
+            }
+        }
+    }
+
     /// On start, then every so many minutes after the last automatic sync, by the
     /// wall clock so a sleep doesn't push it back, and after waking as [`after_wake`]
     /// says. Ends when the account is gone.
@@ -450,6 +479,12 @@ fn after_wake(account: &Account, history: &History, now: SystemTime) -> Option<W
 }
 
 /// How long until the next sync, or `None` when none is due until something changes.
+/// An account that syncs every `minutes` and last synced at `last`, in Unix
+/// milliseconds, is due at `now`, give or take a minute.
+fn is_due(minutes: u32, last: Option<i64>, now: i64) -> bool {
+    last.is_none_or(|last| now - last >= (i64::from(minutes) - 1) * 60_000)
+}
+
 fn due(schedule: SyncSchedule, history: &History, now: SystemTime) -> Option<Duration> {
     if let Some(w) = history.wake_sync {
         return Some(WAKE_DELAYS[w.tries]);
@@ -490,6 +525,17 @@ mod tests {
             last_ok: last_ok.map(|ago| now - ago),
             wake_sync: None,
         }
+    }
+
+    #[test]
+    fn background_work_syncs_an_account_its_minutes_after_the_last_sync() {
+        let now = 1_000_000_000;
+        assert!(is_due(15, None, now));
+        assert!(is_due(15, Some(now - 15 * 60_000), now));
+        // Background work may run a little early.
+        assert!(is_due(15, Some(now - 14 * 60_000), now));
+        assert!(!is_due(15, Some(now - 10 * 60_000), now));
+        assert!(!is_due(60, Some(now - 30 * 60_000), now));
     }
 
     #[test]

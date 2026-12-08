@@ -18,7 +18,7 @@ encoding_rs = "0.8.44"
 feed-rs = { version = "3.0.0", default-features = false }
 html5ever = "0.40.1"
 image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
-keyring = "4.2.0"
+keyring-core = "1.0.1"
 opml = "1.1.6"
 reqwest = { version = "0.13.5", features = ["form", "gzip", "json", "query"] }
 rusqlite = { version = "0.41.1", features = ["bundled", "functions"] }
@@ -27,6 +27,11 @@ serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["net", "rt", "sync"] }
 xmlparser = "0.13.6"
+
+# Sets up the desktop's keychain as keyring-core's store. It has none for Android, where
+# skvaller-ffi sets the Android Keystore as the store instead.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+keyring = "4.2.0"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

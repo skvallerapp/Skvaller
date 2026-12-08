@@ -204,8 +204,10 @@ The Android app, in Kotlin and Jetpack Compose.
 - Android needs the app's `Context` in Rust twice, handed over at launch:
   `Native.initTls` for `rustls-platform-verifier`, which checks certificates against the
   system's trust store through the JVM, and `Keyring.initializeNdkContext` for
-  `android-native-keyring-store`, which `Skvaller::open` makes `keyring`'s store: the
-  token is kept encrypted under an Android Keystore key, under `KEYCHAIN_SERVICE`.
+  `android-native-keyring-store`, which `Skvaller::open` makes `keyring-core`'s store: the
+  token is kept encrypted under an Android Keystore key, under `KEYCHAIN_SERVICE`. Core's
+  `keychain` uses `keyring-core`'s `Entry` for that reason: `keyring`'s refuses on Android
+  whatever the store, so `keyring` only sets up the desktop's keychain.
 - The screens are a stack (Navigation 3): accounts, an account's folders and feeds, a
   list, an article. A filter bar (Starred, Unread, All) along the bottom scopes them all.
   Each screen loads again from the cache on every change the listener hears. A list
@@ -214,6 +216,11 @@ The Android app, in Kotlin and Jetpack Compose.
   scripts and file access off. Every request it makes goes through `Skvaller::fetch`,
   core's guarded client, so the request filter's rules hold on Android too; its links
   open in a Custom Tab.
+- While the app's process lives, `App::start_sync`'s loops sync as on the desktop.
+  While it doesn't, `SyncWorker`, a WorkManager job every 15 minutes (Android's
+  shortest) with a network, opens the app and calls `App::sync_due`: each account that
+  syncs every so many minutes syncs when that many have passed, the job's period
+  notwithstanding. Doze stretches the period.
 - `scripts/android-build.sh` builds the library for arm64 into
   `android/app/src/main/jniLibs`, generates the Kotlin bindings from it, copies
   `frame.css` and `locales/` into the app's assets, and builds the APK with Gradle. All of

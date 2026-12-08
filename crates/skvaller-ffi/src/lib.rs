@@ -475,6 +475,12 @@ impl Skvaller {
         Ok(())
     }
 
+    /// Syncs every account that is due a sync on its schedule and blocks until they are
+    /// done: the background work Android runs while the app isn't open.
+    pub fn sync_due(&self) {
+        self.runtime.block_on(self.app.sync_due());
+    }
+
     /// Hands `listener` each change to a cache and each sync status from now on, on a
     /// background thread.
     pub fn watch(&self, listener: Arc<dyn ChangeListener>) {

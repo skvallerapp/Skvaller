@@ -43,6 +43,8 @@ dependencies {
     // Links open in a Custom Tab, over the app.
     implementation("androidx.browser:browser:1.10.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    // Syncs in the background while the app isn't open.
+    implementation("androidx.work:work-runtime:2.12.0")
     // UniFFI's Kotlin bindings call the Rust library through JNA.
     implementation("net.java.dev.jna:jna:5.19.1@aar")
     // Must be the version of rustls-platform-verifier-android in Cargo.lock.

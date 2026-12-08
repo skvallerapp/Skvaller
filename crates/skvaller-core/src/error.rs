@@ -24,7 +24,7 @@ pub enum Error {
     #[error("database error: {0}")]
     Db(#[from] rusqlite::Error),
     #[error("keychain error: {0}")]
-    Keychain(#[from] keyring::Error),
+    Keychain(#[from] keyring_core::Error),
 }
 
 impl From<reqwest::Error> for Error {

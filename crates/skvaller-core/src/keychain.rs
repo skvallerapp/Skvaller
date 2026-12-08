@@ -6,7 +6,7 @@
 //!
 //! [`Error::Keychain`]: crate::Error::Keychain
 
-use keyring::{Entry, Error as KeyringError};
+use keyring_core::{Entry, Error as KeyringError};
 
 use crate::Result;
 
@@ -23,7 +23,7 @@ pub const KEYCHAIN_SERVICE: &str = "io.github.skvallerapp.Skvaller";
 ///
 /// Returns `Error::Keychain` if the OS keychain refuses or can't be reached.
 pub fn save_token(account: &str, token: &str) -> Result<()> {
-    Ok(Entry::new(KEYCHAIN_SERVICE, account)?.set_password(token)?)
+    Ok(entry(account)?.set_password(token)?)
 }
 
 /// The access token saved for `account`, if any.
@@ -33,7 +33,7 @@ pub fn save_token(account: &str, token: &str) -> Result<()> {
 /// Returns `Error::Keychain` if the OS keychain refuses or can't be reached. A missing
 /// token is `Ok(None)`.
 pub fn load_token(account: &str) -> Result<Option<String>> {
-    match Entry::new(KEYCHAIN_SERVICE, account)?.get_password() {
+    match entry(account)?.get_password() {
         Ok(token) => Ok(Some(token)),
         Err(KeyringError::NoEntry) => Ok(None),
         Err(e) => Err(e.into()),
@@ -47,10 +47,22 @@ pub fn load_token(account: &str) -> Result<Option<String>> {
 /// Returns `Error::Keychain` if the OS keychain refuses or can't be reached. A missing
 /// token is not an error.
 pub fn delete_token(account: &str) -> Result<()> {
-    match Entry::new(KEYCHAIN_SERVICE, account)?.delete_credential() {
+    match entry(account)?.delete_credential() {
         Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
         Err(e) => Err(e.into()),
     }
+}
+
+/// The keychain entry for `account`, in keyring-core's store. On the desktop, keyring sets
+/// up the system's keychain as that store on first use. Android has no store keyring knows,
+/// and its `Entry` refuses there whatever the store: `skvaller-ffi` sets the Android
+/// Keystore as the store at launch.
+fn entry(account: &str) -> Result<Entry> {
+    #[cfg(not(target_os = "android"))]
+    if keyring::Entry::store_status().is_err() {
+        return Err(KeyringError::NoDefaultStore.into());
+    }
+    Ok(Entry::new(KEYCHAIN_SERVICE, account)?)
 }
 
 #[cfg(test)]
