@@ -1,14 +1,15 @@
 //! Skvaller's app layer for the Android app, through `UniFFI`: a thin mirror of
-//! [`skvaller_app::App`], with no logic of its own.
+//! [`skvaller_app::App`], shaped into what each screen shows.
 //!
 //! [`Skvaller`] owns the app and the Tokio runtime its syncs run on. Its reads come from
 //! the cache, as the desktop's do, but may still touch the disk: Kotlin calls them off
 //! the main thread. The ones that may wait for the network block, and say so.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use skvaller_app::{App, Dirs};
+use skvaller_app::{AccountKind, App, Dirs};
 use skvaller_core::{Scope, Selection, View};
 use tokio::sync::broadcast::error::RecvError;
 
@@ -16,6 +17,11 @@ use tokio::sync::broadcast::error::RecvError;
 mod android;
 
 uniffi::setup_scaffolding!();
+
+/// The most characters of an article's text a list row previews.
+const PREVIEW_CHARS: usize = 240;
+/// The largest body the reader's document may load, as Blitz's cap on the desktop.
+const MAX_BODY: usize = 32 * 1024 * 1024;
 
 /// Why a call failed, worded for the user. Flat: Kotlin gets only the text, as the
 /// exception's message.
@@ -39,26 +45,19 @@ type Result<T> = std::result::Result<T, SkvallerError>;
 pub struct AccountRow {
     pub id: String,
     pub name: String,
+    /// Feeds fetched on this device, rather than a sync service.
+    pub local: bool,
     pub unread: i64,
+    pub syncing: bool,
     /// When the last sync finished, in Unix milliseconds.
     pub last_sync: Option<i64>,
     /// Why the last sync failed.
     pub error: Option<String>,
+    /// The server rejected the token: the user has to sign in again.
+    pub unauthorized: bool,
 }
 
-/// An article, as the list shows it.
-#[derive(Debug, uniffi::Record)]
-pub struct ArticleRow {
-    pub id: String,
-    pub feed_title: String,
-    pub title: String,
-    /// Unix milliseconds.
-    pub published: i64,
-    pub read: bool,
-    pub starred: bool,
-}
-
-/// Which articles a list shows.
+/// Which articles a screen shows: the bottom bar's choice.
 #[derive(Clone, Copy, Debug, uniffi::Enum)]
 pub enum Filter {
     Unread,
@@ -76,12 +75,103 @@ impl From<Filter> for View {
     }
 }
 
-/// Hears each change to a cache, as `App::changes` tells it.
+/// Which articles a list holds.
+#[derive(Clone, Debug, uniffi::Enum)]
+pub enum ListScope {
+    All,
+    Folder { id: String },
+    Feed { id: String },
+}
+
+impl From<ListScope> for Scope {
+    fn from(scope: ListScope) -> Self {
+        match scope {
+            ListScope::All => Self::All,
+            ListScope::Folder { id } => Self::Folder { id },
+            ListScope::Feed { id } => Self::Feed { id },
+        }
+    }
+}
+
+/// A feed, as an account's screen lists it.
+#[derive(Debug, uniffi::Record)]
+pub struct FeedRow {
+    pub id: String,
+    pub title: String,
+    /// The favicon as a `data:` URL.
+    pub icon: Option<String>,
+    /// Its articles in the filter; unread ones in All.
+    pub count: i64,
+}
+
+/// A folder and its feeds shown in the filter.
+#[derive(Debug, uniffi::Record)]
+pub struct FolderRow {
+    pub id: String,
+    pub title: String,
+    pub count: i64,
+    pub feeds: Vec<FeedRow>,
+}
+
+/// An account's folders and feeds as its screen shows them in a filter.
+///
+/// As the desktop's sidebar: All shows every subscribed feed, Unread and Starred only
+/// those with articles in it. Folders first, then the feeds in none, each A–Z.
+#[derive(Debug, uniffi::Record)]
+pub struct LibraryView {
+    pub folders: Vec<FolderRow>,
+    pub feeds: Vec<FeedRow>,
+    /// Every article in the filter; unread ones in All.
+    pub total: i64,
+}
+
+/// An article, as the list shows it.
+#[derive(Debug, uniffi::Record)]
+pub struct ArticleRow {
+    pub id: String,
+    pub feed_id: String,
+    pub feed_title: String,
+    pub title: String,
+    /// Unix milliseconds.
+    pub published: i64,
+    pub read: bool,
+    pub starred: bool,
+}
+
+/// An article opened in the reader.
+#[derive(Debug, uniffi::Record)]
+pub struct ArticleView {
+    pub id: String,
+    pub feed_title: String,
+    pub title: String,
+    pub author: String,
+    /// Its web page.
+    pub url: String,
+    /// Unix milliseconds.
+    pub published: i64,
+    pub read: bool,
+    pub starred: bool,
+    /// The body, made safe by `ready_article`: no scripts, absolute https URLs. Still to be
+    /// shown with scripts off and every request loaded through [`Skvaller::fetch`].
+    pub html: String,
+}
+
+/// A response for the reader's document.
+#[derive(Debug, uniffi::Record)]
+pub struct Fetched {
+    /// The `Content-Type`, as the server sent it.
+    pub content_type: Option<String>,
+    pub body: Vec<u8>,
+}
+
+/// Hears each change to a cache, as `App::changes` tells it, and to a sync's status.
 #[uniffi::export(with_foreign)]
 pub trait ChangeListener: Send + Sync {
     /// The account whose cache changed, or `None` when some changes may have been
     /// missed: then every account's may have.
     fn on_change(&self, account_id: Option<String>);
+    /// The account's sync started or ended.
+    fn on_status(&self, account_id: String);
 }
 
 /// The app, with its accounts' caches and background sync.
@@ -89,6 +179,7 @@ pub trait ChangeListener: Send + Sync {
 pub struct Skvaller {
     app: Arc<App>,
     runtime: tokio::runtime::Runtime,
+    net: skvaller_core::ArticleNet,
 }
 
 #[uniffi::export]
@@ -99,9 +190,11 @@ impl Skvaller {
     ///
     /// # Errors
     ///
-    /// As `App::load`, and when the runtime can't start.
+    /// As `App::load`, and when the runtime, the keychain or the HTTP client can't start.
     #[uniffi::constructor]
     pub fn open(data_dir: String, config_dir: String, seed: u32) -> Result<Arc<Self>> {
+        #[cfg(target_os = "android")]
+        android::use_keystore()?;
         let dirs = Dirs::new(PathBuf::from(data_dir), PathBuf::from(config_dir));
         let mut app = App::load(&dirs)?;
         if seed > 0 && app.accounts().is_empty() {
@@ -110,18 +203,20 @@ impl Skvaller {
             skvaller_app::seed_local(&dirs, seed as usize)?;
             app = App::load(&dirs)?;
         }
+        let failed = |e: &dyn std::fmt::Display| SkvallerError::Failed(e.to_string());
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
-            .map_err(|e| SkvallerError::Failed(e.to_string()))?;
+            .map_err(|e| failed(&e))?;
+        let net = skvaller_core::ArticleNet::new().map_err(|e| failed(&e))?;
         let app = Arc::new(app);
         let entered = runtime.enter();
         app.start_sync();
         drop(entered);
-        Ok(Arc::new(Self { app, runtime }))
+        Ok(Arc::new(Self { app, runtime, net }))
     }
 
-    /// Every account, with its unread count and last sync.
+    /// Every account, with its unread count and sync status.
     #[must_use]
     pub fn accounts(&self) -> Vec<AccountRow> {
         self.app
@@ -131,25 +226,83 @@ impl Skvaller {
                 let status = self.app.status(&account.id).unwrap_or_default();
                 AccountRow {
                     unread: self.app.unread_total(&account.id).unwrap_or(0),
+                    local: account.kind == AccountKind::Local,
                     id: account.id,
                     name: account.description,
+                    syncing: status.syncing,
                     last_sync: status.last_sync,
                     error: status.error,
+                    unauthorized: status.unauthorized,
                 }
             })
             .collect()
     }
 
-    /// The account's articles in `filter`, newest first.
+    /// The account's folders and feeds shown in `filter`.
+    ///
+    /// # Errors
+    ///
+    /// As `App::library`.
+    pub fn library(&self, account_id: &str, filter: Filter) -> Result<LibraryView> {
+        let lib = self.app.library(account_id)?;
+        let counts = match filter {
+            Filter::Starred => &lib.counts.starred_by_feed,
+            Filter::Unread | Filter::All => &lib.counts.unread_by_feed,
+        };
+        let mut by_folder: HashMap<Option<&str>, Vec<FeedRow>> = HashMap::new();
+        for feed in lib.feeds.iter().filter(|f| f.subscribed) {
+            let count = counts.get(&feed.id).copied().unwrap_or(0);
+            if matches!(filter, Filter::All) || count > 0 {
+                by_folder
+                    .entry(feed.folder_id.as_deref())
+                    .or_default()
+                    .push(FeedRow {
+                        id: feed.id.clone(),
+                        title: feed.title.clone(),
+                        icon: feed.icon.clone(),
+                        count,
+                    });
+            }
+        }
+        let folders = lib
+            .folders
+            .iter()
+            .filter_map(|folder| {
+                let feeds = by_folder.remove(&Some(folder.id.as_str()))?;
+                Some(FolderRow {
+                    id: folder.id.clone(),
+                    title: folder.title.clone(),
+                    count: feeds.iter().map(|f| f.count).sum(),
+                    feeds,
+                })
+            })
+            .collect::<Vec<_>>();
+        let feeds = by_folder.remove(&None).unwrap_or_default();
+        // Feeds in a folder the library lacks are left out, as the desktop's sidebar does.
+        let total = folders.iter().map(|f| f.count).sum::<i64>()
+            + feeds.iter().map(|f| f.count).sum::<i64>();
+        Ok(LibraryView {
+            folders,
+            feeds,
+            total,
+        })
+    }
+
+    /// The account's articles in `filter` and `scope`, newest first.
     ///
     /// # Errors
     ///
     /// As `App::articles`.
-    pub fn articles(&self, account_id: &str, filter: Filter) -> Result<Vec<ArticleRow>> {
+    pub fn articles(
+        &self,
+        account_id: &str,
+        filter: Filter,
+        scope: ListScope,
+    ) -> Result<Vec<ArticleRow>> {
         let library = self.app.library(account_id)?;
         let selection = Selection {
             view: filter.into(),
-            scope: Scope::All,
+            scope: scope.into(),
         };
         Ok(self
             .app
@@ -158,12 +311,84 @@ impl Skvaller {
             .map(|a| ArticleRow {
                 feed_title: library.feed(&a.feed_id).map_or_default(|f| f.title.clone()),
                 id: a.id,
+                feed_id: a.feed_id,
                 title: a.title,
                 published: a.published,
                 read: a.read,
                 starred: a.starred,
             })
             .collect())
+    }
+
+    /// The start of the article's text, for its row: empty without any.
+    ///
+    /// # Errors
+    ///
+    /// As `App::article_html`.
+    pub fn preview(&self, account_id: &str, article_id: &str) -> Result<String> {
+        Ok(self
+            .app
+            .article_html(account_id, article_id)?
+            .map_or_default(|html| skvaller_core::preview(&html, PREVIEW_CHARS)))
+    }
+
+    /// The article for the reader, its HTML made safe, if it is cached.
+    ///
+    /// # Errors
+    ///
+    /// As `App::article`.
+    pub fn article(&self, account_id: &str, article_id: &str) -> Result<Option<ArticleView>> {
+        let Some(a) = self.app.article(account_id, article_id)? else {
+            return Ok(None);
+        };
+        let html = self
+            .app
+            .article_html(account_id, article_id)?
+            .unwrap_or_default();
+        let feed_title = self
+            .app
+            .library(account_id)?
+            .feed(&a.feed_id)
+            .map_or_default(|f| f.title.clone());
+        Ok(Some(ArticleView {
+            html: skvaller_core::ready_article(&html, &a.url),
+            id: a.id,
+            feed_title,
+            title: a.title,
+            author: a.author,
+            url: a.url,
+            published: a.published,
+            read: a.read,
+            starred: a.starred,
+        }))
+    }
+
+    /// Loads `url` for the reader's document, as the desktop's request filter does:
+    /// only public addresses, checked again after DNS and on every redirect, and bodies
+    /// up to 32 MiB. `None` for anything refused or failed. Blocks on the network.
+    #[must_use]
+    pub fn fetch(&self, url: &str) -> Option<Fetched> {
+        let url: reqwest::Url = url.parse().ok()?;
+        if !self.net.allows(&url) || url.scheme() == "data" {
+            return None;
+        }
+        let client = self.net.client();
+        self.runtime.block_on(async move {
+            let mut response = client.get(url).send().await.ok()?.error_for_status().ok()?;
+            let content_type = response
+                .headers()
+                .get(reqwest::header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_owned);
+            let mut body = Vec::new();
+            while let Some(chunk) = response.chunk().await.ok()? {
+                if body.len() + chunk.len() > MAX_BODY {
+                    return None;
+                }
+                body.extend_from_slice(&chunk);
+            }
+            Some(Fetched { content_type, body })
+        })
     }
 
     /// Marks articles read or unread. Queued for the next sync.
@@ -176,6 +401,38 @@ impl Skvaller {
         Ok(self.app.set_read(account_id, &ids, read)?)
     }
 
+    /// Stars or unstars articles. Queued for the next sync.
+    ///
+    /// # Errors
+    ///
+    /// As `App::set_starred`.
+    #[expect(clippy::needless_pass_by_value, reason = "UniFFI passes lists owned")]
+    pub fn set_starred(&self, account_id: &str, ids: Vec<String>, starred: bool) -> Result<()> {
+        Ok(self.app.set_starred(account_id, &ids, starred)?)
+    }
+
+    /// Marks every article of a list read. Queued for the next sync.
+    ///
+    /// # Errors
+    ///
+    /// As `App::mark_all_read`.
+    #[expect(clippy::needless_pass_by_value, reason = "UniFFI passes lists owned")]
+    pub fn mark_all_read(&self, account_id: &str, ids: Vec<String>) -> Result<()> {
+        Ok(self.app.mark_all_read(account_id, &ids)?)
+    }
+
+    /// Signs in to a Google Reader API server and adds the account; returns its ID.
+    /// Blocks on the network. Only the token is kept, in the keystore.
+    ///
+    /// # Errors
+    ///
+    /// As `App::sign_in`: a wrong user name or password, a bad address, the network.
+    pub fn sign_in(&self, server: &str, username: &str, password: &str) -> Result<String> {
+        Ok(self
+            .runtime
+            .block_on(self.app.sign_in(server, username, password, None))?)
+    }
+
     /// Adds a local account, or makes the one there is active, and returns its ID.
     ///
     /// # Errors
@@ -183,6 +440,15 @@ impl Skvaller {
     /// As `App::add_local_account`.
     pub fn add_local_account(&self) -> Result<String> {
         Ok(self.app.add_local_account()?)
+    }
+
+    /// Removes the account, its cache and its token. Blocks until done.
+    ///
+    /// # Errors
+    ///
+    /// As `App::remove_account`.
+    pub fn remove_account(&self, account_id: &str) -> Result<()> {
+        Ok(self.runtime.block_on(self.app.remove_account(account_id))?)
     }
 
     /// Subscribes the local account to the feed at `url` and returns the feed's ID.
@@ -209,17 +475,73 @@ impl Skvaller {
         Ok(())
     }
 
-    /// Hands `listener` each change to a cache from now on, on a background thread.
+    /// Hands `listener` each change to a cache and each sync status from now on, on a
+    /// background thread.
     pub fn watch(&self, listener: Arc<dyn ChangeListener>) {
-        let mut changes = self.app.changes();
+        let (mut changes, mut statuses) = (self.app.changes(), self.app.subscribe());
         self.runtime.spawn(async move {
             loop {
-                match changes.recv().await {
-                    Ok(change) => listener.on_change(Some(change.account_id)),
-                    Err(RecvError::Lagged(_)) => listener.on_change(None),
-                    Err(RecvError::Closed) => break,
+                tokio::select! {
+                    change = changes.recv() => match change {
+                        Ok(change) => listener.on_change(Some(change.account_id)),
+                        Err(RecvError::Lagged(_)) => listener.on_change(None),
+                        Err(RecvError::Closed) => break,
+                    },
+                    status = statuses.recv() => match status {
+                        Ok(status) => listener.on_status(status.account_id),
+                        // A later status says the same of the account: the list reloads.
+                        Err(RecvError::Lagged(_)) => listener.on_change(None),
+                        Err(RecvError::Closed) => break,
+                    },
                 }
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn open() -> (tempfile::TempDir, Arc<Skvaller>) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+        let app = Skvaller::open(path("data"), path("config"), 0).unwrap();
+        (dir, app)
+    }
+
+    /// A server on this machine that answers every request with an image, so a `None`
+    /// from it means refused, not unreachable.
+    fn local_server() -> u16 {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let _ = stream.read(&mut [0; 1024]);
+                let _ = stream.write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: 4\r\n\r\nPNG!",
+                );
+            }
+        });
+        port
+    }
+
+    #[test]
+    fn the_reader_loads_nothing_local_or_private() {
+        let (_dir, app) = open();
+        let port = local_server();
+        for url in [
+            format!("http://127.0.0.1:{port}/a.png"),
+            format!("http://localhost:{port}/a.png"),
+            "http://[::1]:9/a.png".to_owned(),
+            "http://192.168.1.1/a.png".to_owned(),
+            "file:///etc/passwd".to_owned(),
+            "content://settings/system".to_owned(),
+            "data:image/png;base64,AAAA".to_owned(),
+            "not a url".to_owned(),
+        ] {
+            assert!(app.fetch(&url).is_none(), "{url} was loaded");
+        }
     }
 }

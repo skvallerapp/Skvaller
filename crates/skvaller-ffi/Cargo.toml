@@ -23,15 +23,23 @@ path = "src/bin/uniffi-bindgen.rs"
 [dependencies]
 skvaller-app.workspace = true
 skvaller-core.workspace = true
+# The reader's requests go through core's guarded client (`Skvaller::fetch`).
+reqwest = { version = "0.13.5", default-features = false }
 thiserror.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "net"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time", "net"] }
 uniffi = { version = "0.33.0", features = ["cli"] }
 
-# The certificate verifier reqwest uses on Android calls into the JVM: the app hands it
-# its Context once, through `Native.initTls`.
+# On Android the certificate verifier reqwest uses and the keystore the token goes in call
+# into the JVM: the app hands them its Context once, through `Native.initTls` and
+# `Keyring.initializeNdkContext`.
 [target.'cfg(target_os = "android")'.dependencies]
+android-native-keyring-store = "2.0.0"
 jni = { version = "0.22.4", default-features = false }
+keyring-core = "1.0.1"
 rustls-platform-verifier = "0.7.1"
+
+[dev-dependencies]
+tempfile = "3.24.0"
 
 [lints]
 workspace = true

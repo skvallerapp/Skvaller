@@ -193,15 +193,32 @@ The windows, in Dioxus Native (Blitz).
 
 ### `skvaller-ffi` and `android/`
 
-The Android app. `skvaller-ffi` is a `UniFFI` mirror of `App` with no logic of its own:
-`Skvaller` owns the `App` and the Tokio runtime its syncs run on, its reads come from the
-cache, and the calls that may wait for the network block, so Kotlin calls everything off
-the main thread. `watch` hands a Kotlin listener each `Change`. Its one JNI function,
-`Native.initTls`, gives `rustls-platform-verifier` the app's `Context`: on Android reqwest
-checks certificates against the system's trust store through the JVM.
-`scripts/android-build.sh` builds the library for arm64 into `android/app/src/main/jniLibs`,
-generates the Kotlin bindings from it, and builds the APK with Gradle. Both are left out
-of git.
+The Android app, in Kotlin and Jetpack Compose.
+
+- `skvaller-ffi` is a `UniFFI` mirror of `App`, shaped into what each screen shows:
+  `Skvaller` owns the `App` and the Tokio runtime its syncs run on. Its reads come from
+  the cache, and the calls that may wait for the network block, so Kotlin calls
+  everything off the main thread. `library` picks the feeds and folders a filter shows
+  as the desktop's `ui/tree` does. `watch` hands a Kotlin listener each `Change` and
+  each `SyncStatus`.
+- Android needs the app's `Context` in Rust twice, handed over at launch:
+  `Native.initTls` for `rustls-platform-verifier`, which checks certificates against the
+  system's trust store through the JVM, and `Keyring.initializeNdkContext` for
+  `android-native-keyring-store`, which `Skvaller::open` makes `keyring`'s store: the
+  token is kept encrypted under an Android Keystore key, under `KEYCHAIN_SERVICE`.
+- The screens are a stack (Navigation 3): accounts, an account's folders and feeds, a
+  list, an article. A filter bar (Starred, Unread, All) along the bottom scopes them all.
+  Each screen loads again from the cache on every change the listener hears. A list
+  keeps the rows it showed until it is left (`Kept`), as `ui/listed` does on the desktop.
+- The reader is a WebView of `ready_article`'s HTML in the desktop's `frame.css`, with
+  scripts and file access off. Every request it makes goes through `Skvaller::fetch`,
+  core's guarded client, so the request filter's rules hold on Android too; its links
+  open in a Custom Tab.
+- `scripts/android-build.sh` builds the library for arm64 into
+  `android/app/src/main/jniLibs`, generates the Kotlin bindings from it, copies
+  `frame.css` and `locales/` into the app's assets, and builds the APK with Gradle. All of
+  these are left out of git. The text is `locales/en.json`, read as the desktop's `i18n`
+  reads it.
 
 ## Runtime
 

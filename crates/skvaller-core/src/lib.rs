@@ -30,4 +30,5 @@ pub use opml::{ImportReport, export as export_opml, import as import_opml};
 pub use reader::ready_article;
 pub use seed::seed_articles;
 pub use sync::{DEFAULT_KEEP_READ_DAYS, SyncReport, sync};
+pub use text::preview;
 pub use thumbnail::{fill as fill_thumbnail, prefetch as prefetch_thumbnails};

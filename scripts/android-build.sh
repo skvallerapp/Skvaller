@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds the Android app's Rust library (crates/skvaller-ffi) for arm64 phones and
-# emulators, generates its Kotlin bindings, and builds the debug APK. With --install it
+# emulators, generates its Kotlin bindings, copies the reader's CSS and the text from the desktop app,
+# and builds the debug APK. With --install it
 # also installs it on the connected device or emulator.
 #
 # Needs the Android SDK (ANDROID_HOME, or ~/Library/Android/sdk), an NDK in it
@@ -29,6 +30,11 @@ cargo ndk -t arm64-v8a -P 26 -o "$app/jniLibs" build -p skvaller-ffi --lib
 cargo run -q -p skvaller-ffi --bin uniffi-bindgen -- generate \
   --library "$app/jniLibs/arm64-v8a/libskvaller_ffi.so" \
   --language kotlin --out-dir "$app/kotlin" --no-format
+# The reader's document looks as the desktop's does, and the text is the desktop's.
+rm -rf "$app/assets"
+mkdir -p "$app/assets"
+cp crates/skvaller/src/frame.css "$app/assets/frame.css"
+cp -R locales "$app/assets/locales"
 
 cd android
 ./gradlew -q "$task"

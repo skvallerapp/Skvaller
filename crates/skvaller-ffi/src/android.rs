@@ -16,3 +16,12 @@ pub fn init_tls<'caller>(
     env.with_env(|env| rustls_platform_verifier::android::init_with_env(env, context))
         .resolve::<ThrowRuntimeExAndDefault>();
 }
+
+/// Makes the Android keystore the store the `keychain` module's tokens go in: Android has
+/// no default one. Needs `Keyring.initializeNdkContext` to have run.
+pub fn use_keystore() -> crate::Result<()> {
+    let store = android_native_keyring_store::Store::new()
+        .map_err(|e| crate::SkvallerError::Failed(e.to_string()))?;
+    keyring_core::set_default_store(store);
+    Ok(())
+}

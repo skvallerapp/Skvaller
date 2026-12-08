@@ -1,21 +1,19 @@
 package io.github.skvallerapp.skvaller
 
 import android.app.Application
-import uniffi.skvaller_ffi.Skvaller
+import io.crates.keyring.Keyring
 
 class SkvallerApplication : Application() {
-    /** The app, opened on first use: call it off the main thread. */
-    val skvaller: Skvaller by lazy {
-        // Synthetic articles on first launch, to test the list at 5,000 items.
-        Skvaller.open(
-            dataDir = filesDir.resolve("data").path,
-            configDir = filesDir.resolve("config").path,
-            seed = 5000u,
-        )
-    }
+    lateinit var store: Store
+        private set
 
     override fun onCreate() {
         super.onCreate()
+        // Loads the Rust library, then hands the certificate verifier and the keystore
+        // the Context, before the app opens.
         Native.initTls(this)
+        Keyring.initializeNdkContext(applicationContext)
+        I18n.load(this)
+        store = Store(this)
     }
 }

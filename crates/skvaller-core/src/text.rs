@@ -17,6 +17,13 @@ const INLINE: [&str; 15] = [
     "sub", "sup",
 ];
 
+/// The start of untrusted article HTML as plain text, at most `max` characters, for a
+/// preview under the article's title.
+#[must_use]
+pub fn preview(html: &str, max: usize) -> String {
+    plain_text(html, max)
+}
+
 /// Text of `html` with tags dropped, entities decoded and whitespace collapsed, cut to
 /// at most `max` characters, with `…` at the cut. Good enough for a preview or a search
 /// index; not a parser.
