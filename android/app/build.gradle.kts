@@ -22,7 +22,12 @@ android {
     buildTypes {
         // Signed with the debug key until there is a release key, so it installs over
         // the debug build and keeps its data.
-        release { signingConfig = signingConfigs.getByName("debug") }
+        release {
+            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
     }
 
     buildFeatures {
@@ -40,6 +45,8 @@ dependencies {
     // Each screen on the back stack keeps its state while another covers it.
     implementation("androidx.lifecycle:lifecycle-viewmodel-navigation3:2.11.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
+    // On a wide screen, the account, the list and the article side by side.
+    implementation("androidx.compose.material3.adaptive:adaptive-navigation3:1.3.0")
     // Links open in a Custom Tab, over the app.
     implementation("androidx.browser:browser:1.10.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")

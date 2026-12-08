@@ -12,14 +12,24 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
+import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import uniffi.skvaller_ffi.ListScope
+
+/** The article's width beside the list on a wide screen. */
+private val ARTICLE_PANE = 560.dp
 
 /** The screens, as keys on the back stack. */
 data object AccountsKey
@@ -27,6 +37,53 @@ data object AddAccountKey
 data class AccountKey(val accountId: String)
 data class ListKey(val accountId: String, val scope: ListScope, val title: String)
 data class ArticleKey(val accountId: String, val articleId: String)
+
+/**
+ * The back stack as strings, so it outlives a rotation and the system ending the app in the
+ * background. Each key is its fields, separated by a character no ID or title holds.
+ */
+private val BackStackSaver = Saver<SnapshotStateList<Any>, ArrayList<String>>(
+    save = { stack -> ArrayList(stack.map(::encode)) },
+    restore = { saved -> mutableStateListOf<Any>().apply { saved.mapNotNullTo(this, ::decode) } },
+)
+
+private const val SEP = "\u0000"
+
+private fun encode(key: Any): String = when (key) {
+    AccountsKey -> listOf("accounts")
+    AddAccountKey -> listOf("add")
+    is AccountKey -> listOf("account", key.accountId)
+    is ListKey -> {
+        val (kind, id) = when (val scope = key.scope) {
+            ListScope.All -> "all" to ""
+            is ListScope.Folder -> "folder" to scope.id
+            is ListScope.Feed -> "feed" to scope.id
+        }
+        listOf("list", key.accountId, kind, id, key.title)
+    }
+    is ArticleKey -> listOf("article", key.accountId, key.articleId)
+    else -> error("No saved form for $key")
+}.joinToString(SEP)
+
+private fun decode(saved: String): Any? {
+    val f = saved.split(SEP)
+    return when (f[0]) {
+        "accounts" -> AccountsKey
+        "add" -> AddAccountKey
+        "account" -> AccountKey(f[1])
+        "list" -> ListKey(
+            f[1],
+            when (f[2]) {
+                "folder" -> ListScope.Folder(f[3])
+                "feed" -> ListScope.Feed(f[3])
+                else -> ListScope.All
+            },
+            f[4],
+        )
+        "article" -> ArticleKey(f[1], f[2])
+        else -> null
+    }
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,14 +95,16 @@ class MainActivity : ComponentActivity() {
 
 /**
  * A stack of screens, as Reeder's: accounts, an account's folders and feeds, a list of
- * articles, an article. Back, the system's gesture too, goes up one.
+ * articles, an article. Back, the system's gesture too, goes up one. On a wide screen the
+ * last three are panes side by side, as many as fit.
  */
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 private fun App() {
-    val backStack = remember { mutableStateListOf<Any>(AccountsKey) }
+    val backStack = rememberSaveable(saver = BackStackSaver) { mutableStateListOf<Any>(AccountsKey) }
     // At launch, one account opens at once, and none opens the sign-in.
     val accounts by load { it.accounts() }
-    var placed by remember { mutableStateOf(false) }
+    var placed by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(accounts) {
         val list = accounts?.getOrNull() ?: return@LaunchedEffect
         if (placed) return@LaunchedEffect
@@ -55,7 +114,17 @@ private fun App() {
             1 -> backStack.add(AccountKey(list[0].id))
         }
     }
-    val push: (Any) -> Unit = { backStack.add(it) }
+    // A list opened beside the one shown, or an article beside the one shown, takes its
+    // place rather than going on top: a pane shows one at a time.
+    val push: (Any) -> Unit = { key ->
+        val replaces: (Any) -> Boolean = when (key) {
+            is ListKey -> { it -> it is ListKey || it is ArticleKey }
+            is ArticleKey -> { it -> it is ArticleKey }
+            else -> { _ -> false }
+        }
+        while (backStack.size > 1 && replaces(backStack.last())) backStack.removeAt(backStack.lastIndex)
+        backStack.add(key)
+    }
     val back: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
     Box(Modifier.fillMaxSize().background(colors.list)) {
         NavDisplay(
@@ -66,8 +135,19 @@ private fun App() {
                 rememberSaveableStateHolderNavEntryDecorator(),
                 rememberViewModelStoreNavEntryDecorator(),
             ),
+            sceneStrategies = listOf(rememberListDetailSceneStrategy()),
             entryProvider = { key ->
-                NavEntry(key) {
+                val pane = when (key) {
+                    is AccountKey -> ListDetailSceneStrategy.listPane(detailPlaceholder = {
+                        Box(Modifier.fillMaxSize().background(colors.list))
+                    })
+                    is ListKey -> ListDetailSceneStrategy.detailPane()
+                    // Beside the list, the article has the larger share.
+                    is ArticleKey -> ListDetailSceneStrategy.extraPane() +
+                        ListDetailSceneStrategy.preferredPaneSize(ARTICLE_PANE, Dp.Unspecified)
+                    else -> emptyMap()
+                }
+                NavEntry(key, metadata = pane) {
                     when (key) {
                         is AccountsKey -> AccountsScreen(push)
                         is AddAccountKey -> AddAccountScreen(onBack = back, onAdded = { id ->

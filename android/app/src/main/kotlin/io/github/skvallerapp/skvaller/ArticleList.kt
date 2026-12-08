@@ -45,7 +45,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -234,7 +236,14 @@ private fun ArticleItem(
                 .fillMaxWidth()
                 .background(colors.list)
                 .clickable(onClick = onOpen)
-                .semantics {
+                // One item to a screen reader: the title first, then where and when, then
+                // its state, without the preview.
+                .clearAndSetSemantics {
+                    contentDescription = "${article.title}, ${article.feedTitle}, ${time(article.published)}"
+                    stateDescription = listOfNotNull(
+                        I18n.t("views.unread.label").takeIf { !article.read },
+                        I18n.t("views.starred.label").takeIf { article.starred },
+                    ).joinToString(", ")
                     customActions = listOf(
                         CustomAccessibilityAction(readLabel) { onToggleRead(); true },
                         CustomAccessibilityAction(starLabel) { onToggleStar(); true },

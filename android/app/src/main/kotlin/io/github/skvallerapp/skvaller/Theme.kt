@@ -76,6 +76,8 @@ fun SkvallerTheme(content: @Composable () -> Unit) {
     // Material only for what its components draw: text fields, dialogs, the pull indicator.
     val scheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(
         primary = palette.accent,
+        // The desktop's --accent-text, white on the accent in both.
+        onPrimary = Color.White,
         background = palette.list,
         surface = palette.list,
         onSurface = palette.text,

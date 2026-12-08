@@ -31,9 +31,15 @@ fi
 
 app=android/app/src/main
 cargo ndk -t arm64-v8a -P 26 -o "$app/jniLibs" build -p skvaller-ffi --lib $cargo_profile
-# The bindings come from the library just built, so they always match it.
+# cargo-ndk copies every cdylib it built; only skvaller-ffi's is loaded, the others are
+# linked into it.
+find "$app/jniLibs" -name '*.so' ! -name libskvaller_ffi.so -delete
+# The bindings come from the library just built, so they always match it: cargo's own
+# copy, as cargo-ndk strips the symbols they're read from out of a release's.
+profile_dir=debug
+[ "$variant" = Release ] && profile_dir=release
 cargo run -q -p skvaller-ffi --bin uniffi-bindgen -- generate \
-  --library "$app/jniLibs/arm64-v8a/libskvaller_ffi.so" \
+  --library "target/aarch64-linux-android/$profile_dir/libskvaller_ffi.so" \
   --language kotlin --out-dir "$app/kotlin" --no-format
 # The reader's document looks as the desktop's does, and the text is the desktop's.
 rm -rf "$app/assets"

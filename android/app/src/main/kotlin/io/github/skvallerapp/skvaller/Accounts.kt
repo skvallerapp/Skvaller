@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -129,7 +130,14 @@ private fun AccountItem(account: AccountRow, onOpen: () -> Unit, onRemove: () ->
             if (account.local) {
                 SmallIcon(Icons.Feed, tint = colors.text2)
             } else {
-                Text(account.name.take(1).uppercase(), color = colors.text2, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                // A picture of the name beside it: nothing to read out.
+                Text(
+                    account.name.take(1).uppercase(),
+                    color = colors.text2,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
             }
         }
         Column(Modifier.weight(1f).padding(start = 16.dp)) {

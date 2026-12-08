@@ -210,6 +210,9 @@ The Android app, in Kotlin and Jetpack Compose.
   whatever the store, so `keyring` only sets up the desktop's keychain.
 - The screens are a stack (Navigation 3): accounts, an account's folders and feeds, a
   list, an article. A filter bar (Starred, Unread, All) along the bottom scopes them all.
+  On a wide screen the last three are Material's list, detail and extra panes, side by
+  side as many as fit; opening a list or an article replaces the one beside it. The stack
+  is saved as strings, so it outlives a rotation and the process.
   Each screen loads again from the cache on every change the listener hears. A list
   keeps the rows it showed until it is left (`Kept`), as `ui/listed` does on the desktop.
 - The reader is a WebView of `ready_article`'s HTML in the desktop's `frame.css`, with
@@ -221,6 +224,8 @@ The Android app, in Kotlin and Jetpack Compose.
   shortest) with a network, opens the app and calls `App::sync_due`: each account that
   syncs every so many minutes syncs when that many have passed, the job's period
   notwithstanding. Doze stretches the period.
+- A release is shrunk by R8. `proguard-rules.pro` keeps what only JNI or reflection
+  reaches: JNA, the UniFFI bindings and rustls-platform-verifier's Kotlin verifier.
 - `scripts/android-build.sh` builds the library for arm64 into
   `android/app/src/main/jniLibs`, generates the Kotlin bindings from it, copies
   `frame.css` and `locales/` into the app's assets, and builds the APK with Gradle. All of
