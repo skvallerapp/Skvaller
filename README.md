@@ -86,8 +86,9 @@ scripts/android-build.sh [--release] [--install]
 
 `--install` installs it on the connected phone or emulator. A release is signed with the
 key in `SKVALLER_KEYSTORE`, with its passwords in `SKVALLER_KEYSTORE_PASSWORD`,
-`SKVALLER_KEY_ALIAS` and `SKVALLER_KEY_PASSWORD`; without them, with the debug key. The
-Build workflow signs with the key in the repo's `ANDROID_KEYSTORE_BASE64`,
+`SKVALLER_KEY_ALIAS` and `SKVALLER_KEY_PASSWORD`. Without them, it and a debug build are
+signed with the debug key and are Skvaller Dev, a separate app with its own data, so they
+install beside the release. The Build workflow signs with the key in the repo's `ANDROID_KEYSTORE_BASE64`,
 `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` secrets.
 
 ## License

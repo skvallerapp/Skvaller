@@ -12,7 +12,8 @@ val appVersion = Regex("""\[workspace\.package][^\[]*?\nversion = "(\d+)\.(\d+)\
 
 // The release key, from outside the repo: a keystore file and its passwords in these
 // variables, as CI's secrets give them. Without them a release is signed with the debug
-// key, to try on a phone, and can't update one signed with the release key.
+// key, to try on a phone, and is Skvaller Dev, a separate app beside the one signed with
+// the release key: Android installs only one signature under an app ID.
 val releaseKey = System.getenv("SKVALLER_KEYSTORE")?.let { file(it) }
 
 android {
@@ -30,6 +31,7 @@ android {
         versionName = "$major.$minor.$patch"
         // The Rust library is built for arm64 only (scripts/android-build.sh).
         ndk { abiFilters += "arm64-v8a" }
+        manifestPlaceholders["appLabel"] = "Skvaller"
     }
 
     signingConfigs {
@@ -44,8 +46,18 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".dev"
+            manifestPlaceholders["appLabel"] = "Skvaller Dev"
+        }
         release {
-            signingConfig = signingConfigs.getByName(if (releaseKey != null) "release" else "debug")
+            if (releaseKey != null) {
+                signingConfig = signingConfigs.getByName("release")
+            } else {
+                signingConfig = signingConfigs.getByName("debug")
+                applicationIdSuffix = ".dev"
+                manifestPlaceholders["appLabel"] = "Skvaller Dev"
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
