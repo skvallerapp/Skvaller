@@ -1,5 +1,5 @@
-# Checks, tests and builds the app on Linux, macOS and Windows. Run by hand from the
-# Actions tab: the repo is private, so every run costs Actions minutes.
+# Checks, tests and builds the app on Linux, macOS, Windows and Android. Run by hand
+# from the Actions tab: the repo is private, so every run costs Actions minutes.
 #
 # Actions from outside GitHub are pinned to a commit, with the version as a comment.
 name: Build
@@ -106,4 +106,63 @@ jobs:
         with:
           name: skvaller-macOS
           path: target/release/bundle/*.dmg
+          if-no-files-found: error
+
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # The NDK the release is built with, and the SDK platform it compiles against.
+      NDK_VERSION: 29.0.14206865
+      PLATFORM: android-37.2
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: 17
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: cargo-ndk@4.1.2
+
+      # The runner's SDK has the tools; the NDK and platform come from its sdkmanager.
+      - name: Install the NDK and platform
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" "platforms;$PLATFORM"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Clippy for Android
+        run: cargo ndk -t arm64-v8a -P 26 clippy -p skvaller-ffi --locked -- -D warnings
+
+      # Signed with the release key when the repo's secrets hold one, and with a debug key
+      # otherwise, which a phone can install but which can't update a release.
+      - name: Build the APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SKVALLER_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SKVALLER_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SKVALLER_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            export SKVALLER_KEYSTORE="$RUNNER_TEMP/release.jks"
+          fi
+          scripts/android-build.sh --release
+          rm -f "$RUNNER_TEMP/release.jks"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: skvaller-Android
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error

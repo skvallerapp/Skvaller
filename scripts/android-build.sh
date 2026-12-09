@@ -1,8 +1,9 @@
 #!/bin/sh
 # Builds the Android app's Rust library (crates/skvaller-ffi) for arm64 phones and
-# emulators, generates its Kotlin bindings, copies the reader's CSS and the text from the desktop app,
-# and builds the debug APK. --release builds an optimized one instead, signed with the
-# debug key for now; --install also installs it on the connected device or emulator.
+# emulators, generates its Kotlin bindings, copies the reader's CSS and the desktop
+# app's text, and builds the debug APK. --release builds an optimized one instead, signed
+# with the key SKVALLER_KEYSTORE names (see android/app/build.gradle.kts) or else the
+# debug key; --install also installs it on the connected device or emulator.
 #
 # Needs the Android SDK (ANDROID_HOME, or ~/Library/Android/sdk), an NDK in it
 # (ANDROID_NDK_HOME, or the newest there), cargo-ndk and the aarch64-linux-android target.

@@ -3,6 +3,18 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// The app's version is the workspace's, in Cargo.toml, as the desktop's is. Each release
+// raises it, and the version code with it: 1.2.3 is 10203.
+val appVersion = Regex("""\[workspace\.package][^\[]*?\nversion = "(\d+)\.(\d+)\.(\d+)"""")
+    .find(rootDir.resolve("../Cargo.toml").readText())
+    ?.destructured
+    ?: error("No version in the workspace's Cargo.toml")
+
+// The release key, from outside the repo: a keystore file and its passwords in these
+// variables, as CI's secrets give them. Without them a release is signed with the debug
+// key, to try on a phone, and can't update one signed with the release key.
+val releaseKey = System.getenv("SKVALLER_KEYSTORE")?.let { file(it) }
+
 android {
     namespace = "io.github.skvallerapp.skvaller"
     compileSdk {
@@ -13,17 +25,27 @@ android {
         applicationId = "io.github.skvallerapp.skvaller"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        val (major, minor, patch) = appVersion
+        versionCode = major.toInt() * 10000 + minor.toInt() * 100 + patch.toInt()
+        versionName = "$major.$minor.$patch"
         // The Rust library is built for arm64 only (scripts/android-build.sh).
         ndk { abiFilters += "arm64-v8a" }
     }
 
+    signingConfigs {
+        if (releaseKey != null) {
+            create("release") {
+                storeFile = releaseKey
+                storePassword = System.getenv("SKVALLER_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("SKVALLER_KEY_ALIAS")
+                keyPassword = System.getenv("SKVALLER_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
-        // Signed with the debug key until there is a release key, so it installs over
-        // the debug build and keeps its data.
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (releaseKey != null) "release" else "debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

@@ -1,6 +1,6 @@
 # Skvaller
 
-An open-source desktop RSS reader for Windows, macOS and Linux.
+An open-source RSS reader for Windows, macOS, Linux and Android.
 
 Skvaller is a client for a sync service. It speaks the **Google Reader API**, so it works
 with FreshRSS, Miniflux, Inoreader, BazQux and The Old Reader. FreshRSS is the first
@@ -24,6 +24,8 @@ Skvaller is written in Rust.
 - `skvaller-core`: sync, storage and the API client, with no UI code
 - `skvaller-app`: accounts, settings and the background sync, with no UI code
 - `skvaller`: the window, in [Dioxus Native](https://github.com/DioxusLabs/blitz)
+- `android/`: the Android app, in Kotlin and Jetpack Compose, on the same crates
+  through `skvaller-ffi`
 - SQLite local cache, one per account
 
 [ARCHITECTURE.md](ARCHITECTURE.md) describes how the pieces fit together.
@@ -71,6 +73,22 @@ install -Dm755 target/release/skvaller ~/.local/bin/skvaller
 install -Dm644 crates/skvaller/skvaller.desktop ~/.local/share/applications/skvaller.desktop
 install -Dm644 crates/skvaller/skvaller.png ~/.local/share/icons/hicolor/512x512/apps/skvaller.png
 ```
+
+### Android
+
+Requires the Android SDK (`ANDROID_HOME`, or `~/Library/Android/sdk`) with an NDK,
+JDK 17, `cargo install cargo-ndk --locked` and `rustup target add aarch64-linux-android`.
+The app is built for arm64 phones and emulators:
+
+```sh
+scripts/android-build.sh [--release] [--install]
+```
+
+`--install` installs it on the connected phone or emulator. A release is signed with the
+key in `SKVALLER_KEYSTORE`, with its passwords in `SKVALLER_KEYSTORE_PASSWORD`,
+`SKVALLER_KEY_ALIAS` and `SKVALLER_KEY_PASSWORD`; without them, with the debug key. The
+Build workflow signs with the key in the repo's `ANDROID_KEYSTORE_BASE64`,
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` secrets.
 
 ## License
 

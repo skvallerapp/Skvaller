@@ -6,6 +6,7 @@
     <application
         android:name=".SkvallerApplication"
         android:label="Skvaller"
+        android:icon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
             android:name=".MainActivity"
