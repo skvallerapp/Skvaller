@@ -16,7 +16,7 @@ use skvaller_core::{
 use tokio::time::{Instant, sleep_until};
 use tracing::Level;
 
-use crate::app::{App, Changed, Runtime, lock, now_secs};
+use crate::app::{App, Changed, Runtime, lock, now_secs, read};
 use crate::config::{Account, AccountKind, SyncSchedule};
 use crate::gate::Outcome;
 
@@ -53,23 +53,46 @@ enum Ran {
 }
 
 impl App {
-    /// Starts every account's background sync on the current Tokio runtime.
+    /// Starts every account's background sync on the current Tokio runtime, which
+    /// becomes the sync runtime. Once: a second call does nothing.
     ///
     /// # Panics
     ///
     /// When called outside a Tokio runtime.
     pub fn start_sync(self: &Arc<Self>) {
-        let _ = self.sync_runtime.set(tokio::runtime::Handle::current());
-        for rt in self.runtimes() {
+        self.use_sync_runtime();
+        // Under the accounts' lock: an account added meanwhile is either among these or
+        // starts its own loop, as adding one starts it under the lock.
+        let runtimes = read(&self.runtimes);
+        if self.looping.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let all: Vec<_> = runtimes.values().cloned().collect();
+        drop(runtimes);
+        for rt in all {
             self.start_loop(rt);
         }
         let app = Arc::clone(self);
         tokio::spawn(async move { app.watch_for_wake().await });
     }
 
+    /// Makes the current Tokio runtime the one every sync runs on, without starting the
+    /// background syncs: for a process that syncs only when asked, such as Android's
+    /// background work, where an account that syncs on start isn't being started.
+    ///
+    /// # Panics
+    ///
+    /// When called outside a Tokio runtime.
+    pub fn use_sync_runtime(&self) {
+        let _ = self.sync_runtime.set(tokio::runtime::Handle::current());
+    }
+
     /// Starts the account's background sync, on the sync runtime. Before
-    /// [`App::start_sync`] there is none, and nothing starts: that starts them all.
+    /// [`App::start_sync`] nothing starts: that starts them all.
     pub(crate) fn start_loop(self: &Arc<Self>, rt: Arc<Runtime>) {
+        if !self.looping.load(Ordering::SeqCst) {
+            return;
+        }
         if let Some(runtime) = self.sync_runtime.get() {
             let app = Arc::clone(self);
             runtime.spawn(async move { app.sync_loop(&rt).await });
@@ -119,7 +142,7 @@ impl App {
     ///
     /// # Panics
     ///
-    /// When [`App::start_sync`] hasn't run.
+    /// When neither [`App::start_sync`] nor [`App::use_sync_runtime`] has run.
     pub fn sync_now(
         self: &Arc<Self>,
         account_id: &str,
@@ -130,7 +153,7 @@ impl App {
         let sync = self
             .sync_runtime
             .get()
-            .expect("start_sync runs before any sync")
+            .expect("use_sync_runtime runs before any sync")
             .spawn(async move { app.run_sync(&running, false).await });
         Ok(async move {
             // A shutdown cancels the sync, and nothing is left to wait for.
@@ -147,7 +170,7 @@ impl App {
     ///
     /// # Panics
     ///
-    /// When [`App::start_sync`] hasn't run.
+    /// When neither [`App::start_sync`] nor [`App::use_sync_runtime`] has run.
     pub fn sync_due(self: &Arc<Self>) -> impl Future<Output = ()> + use<> {
         let now = now_secs().saturating_mul(1000);
         let syncs: Vec<_> = self
@@ -749,6 +772,29 @@ mod tests {
             }
         );
         assert!(!config.has_changed().unwrap(), "not a config change");
+    }
+
+    #[tokio::test]
+    async fn the_background_syncs_start_only_with_start_sync() {
+        let url = serve_feed().await;
+        let (_tmp, dirs) = crate::app::tests::dirs();
+        let opml = format!(
+            r#"<opml version="2.0"><body><outline text="A" type="rss" xmlUrl="{url}"/></body></opml>"#
+        );
+        crate::import_local(&dirs, opml.as_bytes()).unwrap();
+        let app = Arc::new(App::load(&dirs).unwrap());
+        let mut changes = app.changes();
+        let wait = Duration::from_millis(500);
+
+        app.use_sync_runtime();
+        assert!(
+            tokio::time::timeout(wait, changes.recv()).await.is_err(),
+            "no sync on start"
+        );
+
+        app.start_sync();
+        let first = tokio::time::timeout(Duration::from_secs(10), changes.recv()).await;
+        assert!(first.is_ok_and(|c| c.is_ok()), "the sync on start ran");
     }
 
     #[test]

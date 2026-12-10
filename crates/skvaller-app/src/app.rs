@@ -238,8 +238,11 @@ pub struct App {
     /// Bumped on every change to the settings or the accounts, so each window can show
     /// them at once. Not by a change to a cache: that goes to `changes`.
     config_revision: watch::Sender<u64>,
-    /// The runtime [`App::start_sync`] ran on, where every sync runs, away from the UI.
+    /// The runtime [`App::use_sync_runtime`] ran on, where every sync runs, away from
+    /// the UI.
     pub(crate) sync_runtime: OnceLock<tokio::runtime::Handle>,
+    /// [`App::start_sync`] started the background syncs.
+    pub(crate) looping: AtomicBool,
 }
 
 /// How many sync reports, or cache changes, wait for a slow listener before it misses
@@ -332,6 +335,7 @@ impl App {
             changes: broadcast::channel(EVENT_BACKLOG).0,
             config_revision: watch::Sender::new(0),
             sync_runtime: OnceLock::new(),
+            looping: AtomicBool::new(false),
         })
     }
 
@@ -574,7 +578,7 @@ impl App {
     ///
     /// # Panics
     ///
-    /// When [`App::start_sync`] hasn't run.
+    /// When neither [`App::start_sync`] nor [`App::use_sync_runtime`] has run.
     pub async fn full_text(
         &self,
         account_id: &str,
@@ -586,7 +590,7 @@ impl App {
         let fetch = self
             .sync_runtime
             .get()
-            .expect("start_sync runs before Reader View")
+            .expect("use_sync_runtime runs before Reader View")
             .spawn(async move { load_full_text(&db, &id, retry).await });
         match fetch.await {
             Ok(page) => Ok(page?),

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,7 +57,8 @@ fun ReaderScreen(key: ArticleKey, back: () -> Unit) {
 
     val shown = article?.getOrNull()
     Column(Modifier.fillMaxSize().background(colors.list)) {
-        TopBar("", onBack = back, sides = 144.dp) {
+        // Beside the list, the list's pane has the back button.
+        TopBar("", onBack = back.takeIf { leftmost(ListDetailPaneScaffoldRole.Extra) }, sides = 144.dp) {
             if (shown != null) {
                 IconButton(onClick = { act { it.setRead(key.accountId, listOf(shown.id), !shown.read) } }) {
                     Icon(

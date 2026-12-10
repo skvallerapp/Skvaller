@@ -12,6 +12,8 @@
   "format.today": "Hoy, {time}",
   "format.yesterday": "Ayer, {time}",
   "format.dayAt": "{date}, {time}",
+  "format.todayName": "Hoy",
+  "format.yesterdayName": "Ayer",
 
   "keys.space": "Espacio",
   "keys.return": "Retorno",

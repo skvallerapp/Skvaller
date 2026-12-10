@@ -142,16 +142,14 @@ private fun AccountItem(account: AccountRow, onOpen: () -> Unit, onRemove: () ->
         }
         Column(Modifier.weight(1f).padding(start = 16.dp)) {
             Text(account.name, color = colors.text, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val (status, color) = when {
-                account.syncing -> I18n.t("sidebar.syncing") to colors.text3
-                account.unauthorized -> I18n.t("app.signInAgain", "account" to account.name) to colors.error
-                account.error != null -> account.error!! to colors.error
-                account.lastSync != null -> moment(account.lastSync!!) to colors.text3
-                else -> "" to colors.text3
-            }
-            if (status.isNotEmpty()) {
-                Text(status, color = color, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            val (status, failed) = syncStatus(account)
+            Text(
+                status,
+                color = if (failed) colors.error else colors.text3,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         Count(account.unread)
         SmallIcon(Icons.Chevron)
@@ -217,5 +215,24 @@ fun AddAccountScreen(onBack: () -> Unit, onAdded: (String) -> Unit) {
                 Text("${I18n.t("addAccount.local")} · ${I18n.t("addAccount.localDetail")}")
             }
         }
+    }
+}
+
+/**
+ * What the account's sync says, as the desktop's sidebar does, and whether it is a
+ * failure: a damaged cache first, then a rejected sign-in (which the desktop shows in a
+ * banner instead), a sync running, a failed one, the last one, or none yet.
+ */
+fun syncStatus(account: AccountRow): Pair<String, Boolean> {
+    val error = account.error
+    val lastSync = account.lastSync
+    return when {
+        account.cacheBroken ->
+            (if (error != null) "${I18n.t("sidebar.cacheDamaged")}: $error" else I18n.t("sidebar.cacheDamaged")) to true
+        account.unauthorized -> I18n.t("app.signInAgain", "account" to account.name) to true
+        account.syncing -> I18n.t("sidebar.syncing") to false
+        error != null -> "${I18n.t("sidebar.syncFailed")}: $error" to true
+        lastSync != null -> moment(lastSync) to false
+        else -> I18n.t("sidebar.notSynced") to false
     }
 }

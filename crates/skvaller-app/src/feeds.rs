@@ -27,7 +27,7 @@ impl App {
     ///
     /// # Panics
     ///
-    /// When [`App::start_sync`] hasn't run.
+    /// When neither [`App::start_sync`] nor [`App::use_sync_runtime`] has run.
     pub async fn add_feed(
         self: &Arc<Self>,
         account_id: &str,
@@ -42,7 +42,7 @@ impl App {
         let added = self
             .sync_runtime
             .get()
-            .expect("start_sync runs before subscribing")
+            .expect("use_sync_runtime runs before subscribing")
             .spawn(async move {
                 let id = subscribe(&rt.db, &url, folder_id.as_deref(), now).await?;
                 app.feeds_changed(&rt);

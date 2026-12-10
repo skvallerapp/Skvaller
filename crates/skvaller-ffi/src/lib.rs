@@ -42,6 +42,10 @@ type Result<T> = std::result::Result<T, SkvallerError>;
 
 /// An account, as the accounts screen lists it.
 #[derive(Debug, uniffi::Record)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the sync status's flags, as Kotlin reads them"
+)]
 pub struct AccountRow {
     pub id: String,
     pub name: String,
@@ -55,6 +59,8 @@ pub struct AccountRow {
     pub error: Option<String>,
     /// The server rejected the token: the user has to sign in again.
     pub unauthorized: bool,
+    /// A sync found the cache damaged.
+    pub cache_broken: bool,
 }
 
 /// Which articles a screen shows: the bottom bar's choice.
@@ -184,9 +190,10 @@ pub struct Skvaller {
 
 #[uniffi::export]
 impl Skvaller {
-    /// Loads the app from `config.json` in `config_dir` and the caches in `data_dir`, and
-    /// starts the background sync. With no account yet and `seed` above 0, it first adds
-    /// a local account with `seed` synthetic articles, for testing the list.
+    /// Loads the app from `config.json` in `config_dir` and the caches in `data_dir`,
+    /// ready to sync when asked; [`Skvaller::start_sync`] starts the background sync.
+    /// With no account yet and `seed` above 0, it first adds a local account with `seed`
+    /// synthetic articles, for testing the list.
     ///
     /// # Errors
     ///
@@ -211,9 +218,17 @@ impl Skvaller {
         let net = skvaller_core::ArticleNet::new().map_err(|e| failed(&e))?;
         let app = Arc::new(app);
         let entered = runtime.enter();
-        app.start_sync();
+        app.use_sync_runtime();
         drop(entered);
         Ok(Arc::new(Self { app, runtime, net }))
+    }
+
+    /// Starts every account's background sync, the sync on start among them: when the
+    /// app is opened, not when background work opens it. Once: a second call does
+    /// nothing.
+    pub fn start_sync(&self) {
+        let _entered = self.runtime.enter();
+        self.app.start_sync();
     }
 
     /// Every account, with its unread count and sync status.
@@ -233,6 +248,7 @@ impl Skvaller {
                     last_sync: status.last_sync,
                     error: status.error,
                     unauthorized: status.unauthorized,
+                    cache_broken: status.cache_broken,
                 }
             })
             .collect()

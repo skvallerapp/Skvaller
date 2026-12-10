@@ -1,6 +1,5 @@
 package io.github.skvallerapp.skvaller
 
-import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +16,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
+import androidx.compose.material3.adaptive.layout.PaneAdaptedValue
+import androidx.compose.material3.adaptive.layout.ThreePaneScaffoldRole
+import androidx.compose.material3.adaptive.navigation3.LocalListDetailSceneScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
@@ -68,12 +72,17 @@ fun date(millis: Long): LocalDate = Instant.ofEpochMilli(millis).atZone(zone).to
 
 fun time(millis: Long): String = Instant.ofEpochMilli(millis).atZone(zone).format(timeFormat)
 
-/** A day as the list's headers name it: Today, Yesterday (the system's words), or the full date. */
+/**
+ * A day as the list's headers name it: Today or Yesterday in the app's words, or the full
+ * date in the region's, as the desktop formats dates.
+ */
 fun dayName(day: LocalDate): String {
     val today = LocalDate.now(zone)
-    if (day != today && day != today.minusDays(1)) return day.format(dateFormat)
-    val millis = day.atStartOfDay(zone).toInstant().toEpochMilli()
-    return DateUtils.getRelativeTimeSpanString(millis, System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS).toString()
+    return when (day) {
+        today -> I18n.t("format.todayName")
+        today.minusDays(1) -> I18n.t("format.yesterdayName")
+        else -> day.format(dateFormat)
+    }
 }
 
 /** When something happened, as the accounts screen says it: "Today at 19:51". */
@@ -133,9 +142,25 @@ fun TopBar(
     }
 }
 
-/** The filter bar along the bottom: Starred, Unread, All, with [leading] at its start. */
+/**
+ * Whether the screen in [role]'s pane is the leftmost one shown, as a screen on its own
+ * is: on a wide screen only that one has the back button and the filters, not each pane.
+ */
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-fun BottomBar(leading: @Composable () -> Unit = {}) {
+fun leftmost(role: ThreePaneScaffoldRole): Boolean {
+    val shown = LocalListDetailSceneScope.current?.scaffoldTransitionScope?.scaffoldStateTransition?.targetState
+        ?: return true
+    val order = listOf(ListDetailPaneScaffoldRole.List, ListDetailPaneScaffoldRole.Detail, ListDetailPaneScaffoldRole.Extra)
+    return order.takeWhile { it != role }.none { shown[it] == PaneAdaptedValue.Expanded }
+}
+
+/**
+ * The bar along the bottom, with [leading] at its start and, when [filters], the filter:
+ * Starred, Unread, All.
+ */
+@Composable
+fun BottomBar(filters: Boolean = true, leading: @Composable () -> Unit = {}) {
     val store = store
     Row(
         Modifier
@@ -148,7 +173,7 @@ fun BottomBar(leading: @Composable () -> Unit = {}) {
     ) {
         Box(Modifier.width(56.dp)) { leading() }
         Spacer(Modifier.weight(1f))
-        for ((filter, icon, label) in listOf(
+        if (filters) for ((filter, icon, label) in listOf(
             Triple(Filter.STARRED, Icons.Star, I18n.t("views.starred.label")),
             Triple(Filter.UNREAD, Icons.Dot, I18n.t("views.unread.label")),
             Triple(Filter.ALL, Icons.All, I18n.t("views.all.label")),

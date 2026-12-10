@@ -35,7 +35,7 @@ impl App {
     ///
     /// # Panics
     ///
-    /// When [`App::start_sync`] hasn't run.
+    /// When neither [`App::start_sync`] nor [`App::use_sync_runtime`] has run.
     pub async fn sign_in(
         self: &Arc<Self>,
         server: &str,
@@ -53,7 +53,7 @@ impl App {
         // On the sync runtime, which the network client needs, away from the UI.
         self.sync_runtime
             .get()
-            .expect("start_sync runs before signing in")
+            .expect("use_sync_runtime runs before signing in")
             .spawn(async move {
                 app.sign_in_now(&server, &username, &password, name.as_deref())
                     .await
@@ -163,8 +163,11 @@ impl App {
         });
         match added {
             Ok(Ok(())) => {
-                write(&self.runtimes).insert(id, Arc::clone(&rt));
+                // Under the lock, so App::start_sync starts it once.
+                let mut runtimes = write(&self.runtimes);
+                runtimes.insert(id, Arc::clone(&rt));
                 self.start_loop(Arc::clone(&rt));
+                drop(runtimes);
                 Ok((rt, true))
             }
             Ok(Err(other)) => {

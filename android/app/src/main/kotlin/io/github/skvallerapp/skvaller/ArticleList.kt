@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -109,8 +110,10 @@ fun ArticleListScreen(key: ListKey, push: (Any) -> Unit, back: () -> Unit) {
 
     val unread = loaded?.getOrNull()?.articles?.filter { !it.read }.orEmpty()
 
+    // Beside the account, the account's pane has the back button and the filters.
+    val first = leftmost(ListDetailPaneScaffoldRole.Detail)
     Column(Modifier.fillMaxSize().background(colors.list)) {
-        TopBar(key.title, onBack = back)
+        TopBar(key.title, onBack = back.takeIf { first })
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = {
@@ -141,7 +144,7 @@ fun ArticleListScreen(key: ListKey, push: (Any) -> Unit, back: () -> Unit) {
                 }
             }
         }
-        BottomBar(leading = {
+        BottomBar(filters = first, leading = {
             IconButton(onClick = { asking = true }, enabled = unread.isNotEmpty()) {
                 Icon(
                     Icons.Check,

@@ -12,6 +12,8 @@
   "format.today": "Idag kl. {time}",
   "format.yesterday": "Igår kl. {time}",
   "format.dayAt": "{date} kl. {time}",
+  "format.todayName": "Idag",
+  "format.yesterdayName": "Igår",
 
   "keys.space": "Blanksteg",
   "keys.return": "Retur",

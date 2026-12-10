@@ -26,6 +26,8 @@ import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDe
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import uniffi.skvaller_ffi.ListScope
 
 /** The article's width beside the list on a wide screen. */
@@ -102,6 +104,10 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun App() {
     val backStack = rememberSaveable(saver = BackStackSaver) { mutableStateListOf<Any>(AccountsKey) }
+    // The app is open: the background sync starts, the sync on start among them. Not
+    // in the background work's process, which syncs only what is due.
+    val store = store
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { store.skvaller.startSync() } }
     // At launch, one account opens at once, and none opens the sign-in.
     val accounts by load { it.accounts() }
     var placed by rememberSaveable { mutableStateOf(false) }

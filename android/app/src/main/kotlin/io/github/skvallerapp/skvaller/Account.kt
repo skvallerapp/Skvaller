@@ -64,8 +64,12 @@ fun AccountScreen(accountId: String, push: (Any) -> Unit, back: () -> Unit) {
         ) {
             val lib = library?.getOrNull()
             LazyColumn(Modifier.fillMaxSize()) {
-                account?.getOrNull()?.error?.let { error ->
-                    item { Text(error, color = colors.error, fontSize = 13.sp, modifier = Modifier.padding(16.dp, 8.dp)) }
+                // A failed sync says so above the feeds, as on the accounts screen.
+                account?.getOrNull()?.let { a ->
+                    val (status, failed) = syncStatus(a)
+                    if (failed) {
+                        item { Text(status, color = colors.error, fontSize = 13.sp, modifier = Modifier.padding(16.dp, 8.dp)) }
+                    }
                 }
                 if (lib != null) {
                     item {

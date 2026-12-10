@@ -211,7 +211,8 @@ The Android app, in Kotlin and Jetpack Compose.
 - The screens are a stack (Navigation 3): accounts, an account's folders and feeds, a
   list, an article. A filter bar (Starred, Unread, All) along the bottom scopes them all.
   On a wide screen the last three are Material's list, detail and extra panes, side by
-  side as many as fit; opening a list or an article replaces the one beside it. The stack
+  side as many as fit; opening a list or an article replaces the one beside it. Only the
+  leftmost pane shown has the back button and the filters. The stack
   is saved as strings, so it outlives a rotation and the process.
   Each screen loads again from the cache on every change the listener hears. A list
   keeps the rows it showed until it is left (`Kept`), as `ui/listed` does on the desktop.
@@ -219,9 +220,11 @@ The Android app, in Kotlin and Jetpack Compose.
   scripts and file access off. Every request it makes goes through `Skvaller::fetch`,
   core's guarded client, so the request filter's rules hold on Android too; its links
   open in a Custom Tab.
-- While the app's process lives, `App::start_sync`'s loops sync as on the desktop.
-  While it doesn't, `SyncWorker`, a WorkManager job every 15 minutes (Android's
-  shortest) with a network, opens the app and calls `App::sync_due`: each account that
+- Once the app's screen opens, `App::start_sync`'s loops sync as on the desktop, while
+  its process lives. `Skvaller::open` only makes its runtime the sync runtime
+  (`App::use_sync_runtime`), so when `SyncWorker` opens the app no loop starts and an
+  account that syncs on start doesn't. `SyncWorker`, a WorkManager job every 15 minutes
+  (Android's shortest) with a network, calls `App::sync_due`: each account that
   syncs every so many minutes syncs when that many have passed, the job's period
   notwithstanding. Doze stretches the period.
 - A release is shrunk by R8. `proguard-rules.pro` keeps what only JNI or reflection
