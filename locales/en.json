@@ -3,6 +3,7 @@
   "common.adding": "Adding…",
   "common.twoSentences": "{first} {second}",
   "common.ok": "OK",
+  "common.back": "Back",
 
   "configNotice.resetTitle": "Settings Reset",
   "configNotice.reset": "Skvaller couldn’t read its settings file, so your accounts and settings were reset, and you’ll need to add your accounts again. The old file was kept as {path}.",
@@ -226,6 +227,9 @@
   "settings.fontSize": "Size",
   "settings.fontNames.system": "System",
   "settings.fontNames.serif": "System Serif",
+  "settings.language": "Language",
+  "settings.languages.system": "System",
+  "settings.languageRegion": "Language and Region",
 
   "settings.subscriptions": "Subscriptions",
   "settings.sort": "Sort subscriptions",

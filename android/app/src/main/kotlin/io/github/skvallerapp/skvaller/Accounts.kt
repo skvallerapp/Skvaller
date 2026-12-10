@@ -212,7 +212,7 @@ fun syncStatus(account: AccountRow): Pair<String, Boolean> {
         account.unauthorized -> I18n.t("app.signInAgain", "account" to account.name) to true
         account.syncing -> I18n.t("sidebar.syncing") to false
         error != null -> "${I18n.t("sidebar.syncFailed")}: $error" to true
-        lastSync != null -> moment(lastSync) to false
+        lastSync != null -> Dates.moment(lastSync) to false
         else -> I18n.t("sidebar.notSynced") to false
     }
 }

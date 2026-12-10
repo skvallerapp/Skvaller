@@ -27,6 +27,7 @@ import uniffi.skvaller_ffi.Skvaller
  * sync status bumps, so the screens load again, the settings, and the bottom bar's filter.
  */
 class Store(context: Context) {
+    private val context = context.applicationContext
     private val prefs = context.getSharedPreferences("skvaller", Context.MODE_PRIVATE)
     private val dataDir = context.filesDir.resolve("data").path
     private val configDir = context.filesDir.resolve("config").path
@@ -68,13 +69,27 @@ class Store(context: Context) {
     /** Reads the settings: call it off the main thread. */
     fun loadSettings() {
         val loaded = skvaller.settings()
-        Snapshot.withMutableSnapshot { settings = loaded }
+        Snapshot.withMutableSnapshot {
+            settings = loaded
+            useSettings()
+        }
     }
 
     /** Shows [settings] at once and saves them. */
     fun save(settings: AppSettings) {
         this.settings = settings
+        useSettings()
         io.launch { runCatching { skvaller.setSettings(settings) } }
+    }
+
+    /**
+     * Applies the settings' language, clock and date format, with the system's language,
+     * clock and region as they are now.
+     */
+    fun useSettings() {
+        val s = settings ?: return
+        I18n.use(s.language)
+        Dates.use(context, s.clock, s.dateFormat)
     }
 
     /** The bottom bar's choice, kept between launches. */

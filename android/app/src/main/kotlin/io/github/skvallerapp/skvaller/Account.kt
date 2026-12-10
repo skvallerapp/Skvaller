@@ -79,11 +79,12 @@ fun AccountScreen(accountId: String, push: (Any) -> Unit, back: () -> Unit) {
                 }
                 if (lib != null) {
                     item {
-                        val (icon, title) = when (filter) {
-                            Filter.UNREAD -> Icons.Dot to I18n.t("views.unread.all")
-                            Filter.STARRED -> Icons.Star to I18n.t("views.starred.all")
-                            Filter.ALL -> Icons.All to I18n.t("views.all.all")
+                        val icon = when (filter) {
+                            Filter.UNREAD -> Icons.Dot
+                            Filter.STARRED -> Icons.Star
+                            Filter.ALL -> Icons.All
                         }
+                        val title = allTitle(filter)
                         LibraryItem(title, lib.total, icon = icon) { open(ListScope.All, title) }
                         Separator(indent = 52)
                     }

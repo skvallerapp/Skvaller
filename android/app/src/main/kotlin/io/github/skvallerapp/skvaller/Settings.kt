@@ -43,13 +43,15 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import uniffi.skvaller_ffi.AccountChange
+import uniffi.skvaller_ffi.Clock
+import uniffi.skvaller_ffi.DateFormat
 import uniffi.skvaller_ffi.MarkReadOn
 import uniffi.skvaller_ffi.SyncSchedule
 import uniffi.skvaller_ffi.Theme
 
 /**
- * The settings shared by all accounts that a phone has none of its own for: the theme
- * and marking as read. The system sets the rest, such as the text size and the clock.
+ * The settings shared by all accounts, those the desktop's that a phone has use for:
+ * the language, dates and times, the theme, marking as read and the fonts.
  */
 @Composable
 fun SettingsScreen(back: () -> Unit) {
@@ -60,6 +62,27 @@ fun SettingsScreen(back: () -> Unit) {
         // None when the app failed to open, which the accounts screen says.
         if (settings == null) return@Column
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+            Section(I18n.t("settings.languageRegion")) {
+                ChoiceRow(
+                    I18n.t("settings.language"),
+                    listOf(null) + I18n.languages,
+                    settings.language,
+                    name = { it?.let(I18n::name) ?: I18n.t("settings.languages.system") },
+                ) { store.save(settings.copy(language = it)) }
+                ChoiceRow(
+                    I18n.t("settings.clock"),
+                    listOf(Clock.SYSTEM, Clock.H24, Clock.H12),
+                    settings.clock,
+                    name = { I18n.t("settings.clocks.${it.name.lowercase()}") },
+                ) { store.save(settings.copy(clock = it)) }
+                // Each order shown as today's date in it.
+                ChoiceRow(
+                    I18n.t("settings.dateFormat"),
+                    listOf(DateFormat.SYSTEM, DateFormat.DAY_MONTH, DateFormat.MONTH_DAY, DateFormat.ISO),
+                    settings.dateFormat,
+                    name = { if (it == DateFormat.SYSTEM) I18n.t("settings.dateFormats.system") else Dates.today(it) },
+                ) { store.save(settings.copy(dateFormat = it)) }
+            }
             Section(I18n.t("settings.colors")) {
                 ChoiceRow(
                     I18n.t("settings.theme"),
@@ -77,6 +100,20 @@ fun SettingsScreen(back: () -> Unit) {
                 ) { store.save(settings.copy(markReadOn = it)) }
                 SwitchRow(I18n.t("settings.confirmMarkAll"), settings.confirmMarkAllRead) {
                     store.save(settings.copy(confirmMarkAllRead = it))
+                }
+            }
+            Section(I18n.t("settings.fonts")) {
+                ChoiceRow(I18n.t("settings.uiFont"), Fonts.ALL, settings.uiFont, Fonts::name) {
+                    store.save(settings.copy(uiFont = it))
+                }
+                ChoiceRow(I18n.t("settings.headlineFont"), Fonts.ALL, settings.headlineFont, Fonts::name) {
+                    store.save(settings.copy(headlineFont = it))
+                }
+                ChoiceRow(I18n.t("settings.articleFont"), Fonts.ALL, settings.articleFont, Fonts::name) {
+                    store.save(settings.copy(articleFont = it))
+                }
+                ChoiceRow(I18n.t("settings.fontSize"), Fonts.SIZES, settings.fontSize, Fonts::name) {
+                    store.save(settings.copy(fontSize = it))
                 }
             }
         }

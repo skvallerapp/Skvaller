@@ -37,6 +37,8 @@ import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uniffi.skvaller_ffi.ListScope
+import uniffi.skvaller_ffi.Font
+import uniffi.skvaller_ffi.FontSize
 import uniffi.skvaller_ffi.Theme
 
 /** The article's width beside the list on a wide screen. */
@@ -117,7 +119,8 @@ class MainActivity : ComponentActivity() {
                 withContext(Dispatchers.IO) { runCatching { store.loadSettings() } }
                 ready = true
             }
-            val theme = store.settings?.theme ?: Theme.SYSTEM
+            val settings = store.settings
+            val theme = settings?.theme ?: Theme.SYSTEM
             // The status and navigation bars' icons as dark or light as the theme.
             val dark = isDark(theme)
             LaunchedEffect(dark) {
@@ -127,10 +130,16 @@ class MainActivity : ComponentActivity() {
                     SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { dark },
                 )
             }
-            SkvallerTheme(theme) {
+            SkvallerTheme(theme, settings?.uiFont ?: Font.INTER, settings?.fontSize ?: FontSize.M) {
                 if (ready) App() else Box(Modifier.fillMaxSize().background(colors.list))
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // The system's language, clock or region may have changed while the app was away.
+        (application as SkvallerApplication).store.useSettings()
     }
 
     private companion object {

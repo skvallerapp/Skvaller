@@ -216,12 +216,17 @@ The Android app, in Kotlin and Jetpack Compose.
   is saved as strings, so it outlives a rotation and the process.
   Each screen loads again from the cache on every change the listener hears. A list
   keeps the rows it showed until it is left (`Kept`), as `ui/listed` does on the desktop.
-- Settings are config.json's, as on the desktop, but only those a phone has none of its
-  own for: the theme, when an article is marked read and asking before marking all,
-  and each account's name, schedule and retention. `Store` holds the shared ones as
+- Settings are config.json's, as on the desktop. The phone offers the language (from
+  `locales/`, falling back to English key by key; the desktop doesn't offer it yet),
+  the clock and date format, the theme, marking as read, the fonts and their size, and
+  each account's name, schedule and retention. `Store` holds the shared settings as
   state, loaded once before the first screen shows so the screens don't flash, and
   saves them, like the changes a settings screen makes as it closes, on one background
-  thread in order.
+  thread in order. `Dates` follows `dates.rs` with Android's own patterns for the
+  region rather than carrying ICU's data, so a region with its own digits or calendar
+  gets Latin digits and the Gregorian one. `Fonts` draws the screens in the desktop's
+  bundled fonts, from the assets, and the reader serves them to its document from
+  there.
 - The reader is a WebView of `ready_article`'s HTML in the desktop's `frame.css`, with
   scripts and file access off. Every request it makes goes through `Skvaller::fetch`,
   core's guarded client, so the request filter's rules hold on Android too; its links
@@ -237,9 +242,9 @@ The Android app, in Kotlin and Jetpack Compose.
   reaches: JNA, the UniFFI bindings and rustls-platform-verifier's Kotlin verifier.
 - `scripts/android-build.sh` builds the library for arm64 into
   `android/app/src/main/jniLibs`, generates the Kotlin bindings from it, copies
-  `frame.css` and `locales/` into the app's assets, and builds the APK with Gradle. All of
-  these are left out of git. The text is `locales/en.json`, read as the desktop's `i18n`
-  reads it.
+  `frame.css`, `locales/` and the bundled fonts into the app's assets, and builds the APK
+  with Gradle. All of these are left out of git. The text is read as the desktop's
+  `i18n` reads it.
 
 ## Runtime
 

@@ -42,11 +42,13 @@ profile_dir=debug
 cargo run -q -p skvaller-ffi --bin uniffi-bindgen -- generate \
   --library "target/aarch64-linux-android/$profile_dir/libskvaller_ffi.so" \
   --language kotlin --out-dir "$app/kotlin" --no-format
-# The reader's document looks as the desktop's does, and the text is the desktop's.
+# The reader's document looks as the desktop's does, the text is the desktop's, and so
+# are the bundled fonts, with their licenses.
 rm -rf "$app/assets"
 mkdir -p "$app/assets"
 cp crates/skvaller/src/frame.css "$app/assets/frame.css"
 cp -R locales "$app/assets/locales"
+cp -R crates/skvaller/fonts "$app/assets/fonts"
 
 cd android
 ./gradlew -q "$action$variant"

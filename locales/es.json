@@ -3,6 +3,7 @@
   "common.adding": "Añadiendo…",
   "common.twoSentences": "{first} {second}",
   "common.ok": "Aceptar",
+  "common.back": "Atrás",
 
   "configNotice.resetTitle": "Ajustes restablecidos",
   "configNotice.reset": "No se pudo leer el archivo de ajustes de Skvaller, así que tus cuentas y ajustes se restablecieron y tendrás que añadir tus cuentas de nuevo. El archivo anterior se conservó como {path}.",
@@ -229,6 +230,9 @@
   "settings.fontSize": "Tamaño",
   "settings.fontNames.system": "Sistema",
   "settings.fontNames.serif": "Serif del sistema",
+  "settings.language": "Idioma",
+  "settings.languages.system": "Sistema",
+  "settings.languageRegion": "Idioma y región",
 
   "settings.subscriptions": "Suscripciones",
   "settings.sort": "Ordenar suscripciones",

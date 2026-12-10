@@ -62,6 +62,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.skvaller_ffi.ArticleRow
 import uniffi.skvaller_ffi.Filter
+import uniffi.skvaller_ffi.ListScope
 import uniffi.skvaller_ffi.Skvaller
 
 private class Day(val date: LocalDate, val articles: List<ArticleRow>)
@@ -120,7 +121,8 @@ fun ArticleListScreen(key: ListKey, push: (Any) -> Unit, back: () -> Unit) {
     // Beside the account, the account's pane has the back button and the filters.
     val first = leftmost(ListDetailPaneScaffoldRole.Detail)
     Column(Modifier.fillMaxSize().background(colors.list)) {
-        TopBar(key.title, onBack = back.takeIf { first })
+        // All of them named in the filter and the language shown now, not as opened.
+        TopBar(if (key.scope is ListScope.All) allTitle(filter) else key.title, onBack = back.takeIf { first })
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = {
@@ -191,14 +193,14 @@ private fun loadList(s: Skvaller, key: ListKey, filter: Filter, shown: Set<Strin
     val icons = s.library(key.accountId, Filter.ALL).let { lib ->
         (lib.feeds + lib.folders.flatMap { it.feeds }).associate { it.id to it.icon }
     }
-    val days = rows.groupBy { date(it.published) }.map { (date, articles) -> Day(date, articles) }
+    val days = rows.groupBy { Dates.date(it.published) }.map { (date, articles) -> Day(date, articles) }
     return Loaded(days, icons)
 }
 
 @Composable
 private fun DayHeader(day: LocalDate) {
     Text(
-        dayName(day).uppercase(),
+        Dates.dayName(day).uppercase(),
         color = colors.text3,
         fontSize = 12.sp,
         fontWeight = FontWeight.SemiBold,
@@ -248,7 +250,7 @@ private fun ArticleItem(
                 // One item to a screen reader: the title first, then where and when, then
                 // its state, without the preview.
                 .clearAndSetSemantics {
-                    contentDescription = "${article.title}, ${article.feedTitle}, ${time(article.published)}"
+                    contentDescription = "${article.title}, ${article.feedTitle}, ${Dates.time(article.published)}"
                     stateDescription = listOfNotNull(
                         I18n.t("views.unread.label").takeIf { !article.read },
                         I18n.t("views.starred.label").takeIf { article.starred },
@@ -276,7 +278,7 @@ private fun ArticleItem(
                 if (article.starred) {
                     Icon(Icons.StarFilled, contentDescription = null, tint = colors.star, modifier = Modifier.padding(end = 4.dp).size(14.dp))
                 }
-                Text(time(article.published), color = colors.text3, fontSize = 13.sp)
+                Text(Dates.time(article.published), color = colors.text3, fontSize = 13.sp)
             }
             Text(
                 article.title,

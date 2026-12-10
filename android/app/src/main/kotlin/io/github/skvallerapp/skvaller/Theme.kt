@@ -2,11 +2,13 @@ package io.github.skvallerapp.skvaller
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -15,7 +17,14 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import uniffi.skvaller_ffi.Font
+import uniffi.skvaller_ffi.FontSize
 import uniffi.skvaller_ffi.Theme
 
 /** The app's colors: the desktop's app.css, each theme, so both look like one app. */
@@ -98,9 +107,18 @@ fun isDark(theme: Theme): Boolean = when (theme) {
     Theme.DARK, Theme.ESPRESSO -> true
 }
 
+/**
+ * The settings' look: [theme]'s colors, the [ui] font and text scaled by the font size, on
+ * top of the system's own text size.
+ */
 @Composable
-fun SkvallerTheme(theme: Theme, content: @Composable () -> Unit) {
+fun SkvallerTheme(theme: Theme, ui: Font, size: FontSize, content: @Composable () -> Unit) {
     val dark = isDark(theme)
+    val assets = LocalContext.current.assets
+    val family = remember(ui) { Fonts.family(ui, assets) }
+    val typography = remember(family) { typography(family) }
+    val density = LocalDensity.current
+    val scaled = Density(density.density, density.fontScale * Fonts.factor(size, Fonts.SCREENS).toFloat())
     val palette = when {
         theme == Theme.ESPRESSO -> Espresso
         dark -> Dark
@@ -123,9 +141,21 @@ fun SkvallerTheme(theme: Theme, content: @Composable () -> Unit) {
         // A switch's track when off.
         surfaceContainerHighest = palette.sidebar,
     )
-    CompositionLocalProvider(LocalPalette provides palette) {
-        MaterialTheme(colorScheme = scheme, content = content)
+    CompositionLocalProvider(LocalPalette provides palette, LocalDensity provides scaled) {
+        MaterialTheme(colorScheme = scheme, typography = typography, content = content)
     }
+}
+
+/** Material's text styles, in [family]. */
+private fun typography(family: FontFamily): Typography = with(Typography()) {
+    fun TextStyle.f() = copy(fontFamily = family)
+    Typography(
+        displayLarge.f(), displayMedium.f(), displaySmall.f(),
+        headlineLarge.f(), headlineMedium.f(), headlineSmall.f(),
+        titleLarge.f(), titleMedium.f(), titleSmall.f(),
+        bodyLarge.f(), bodyMedium.f(), bodySmall.f(),
+        labelLarge.f(), labelMedium.f(), labelSmall.f(),
+    )
 }
 
 /** Line icons on a 24 dp grid, drawn with a 2 dp stroke; [Icon] tints them. */

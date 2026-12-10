@@ -3,6 +3,7 @@
   "common.adding": "Lägger till…",
   "common.twoSentences": "{first} {second}",
   "common.ok": "OK",
+  "common.back": "Tillbaka",
 
   "configNotice.resetTitle": "Inställningarna återställdes",
   "configNotice.reset": "Skvaller kunde inte läsa sin inställningsfil, så dina konton och inställningar återställdes och du behöver lägga till dina konton igen. Den gamla filen finns kvar som {path}.",
@@ -226,6 +227,9 @@
   "settings.fontSize": "Storlek",
   "settings.fontNames.system": "System",
   "settings.fontNames.serif": "System (serif)",
+  "settings.language": "Språk",
+  "settings.languages.system": "System",
+  "settings.languageRegion": "Språk och region",
 
   "settings.subscriptions": "Prenumerationer",
   "settings.sort": "Sortera prenumerationer",

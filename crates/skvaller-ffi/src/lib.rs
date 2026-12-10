@@ -9,7 +9,10 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use skvaller_app::{AccountChange, AccountKind, App, Dirs, MarkReadOn, SyncSchedule, Theme};
+use skvaller_app::{
+    AccountChange, AccountKind, App, Clock, DateFormat, Dirs, Font, FontSize, MarkReadOn,
+    SyncSchedule, Theme,
+};
 use skvaller_core::{Scope, Selection, View};
 use tokio::sync::broadcast::error::RecvError;
 
@@ -63,13 +66,61 @@ pub struct AccountRow {
     pub cache_broken: bool,
 }
 
-/// The shared settings the Android app offers: those a phone has no setting of its own for.
-#[derive(Clone, Copy, Debug, uniffi::Record)]
+/// The shared settings the Android app offers.
+#[derive(Clone, Debug, uniffi::Record)]
 pub struct AppSettings {
     pub theme: Theme,
     pub mark_read_on: MarkReadOn,
     /// Ask before marking every article in a list as read.
     pub confirm_mark_all_read: bool,
+    pub ui_font: Font,
+    /// The article's headline, with its date and source.
+    pub headline_font: Font,
+    /// The article's body text.
+    pub article_font: Font,
+    pub font_size: FontSize,
+    pub clock: Clock,
+    pub date_format: DateFormat,
+    /// The UI's language, as a BCP 47 tag such as `sv`; `None` follows the system.
+    pub language: Option<String>,
+}
+
+#[uniffi::remote(Enum)]
+pub enum Font {
+    Inter,
+    Geist,
+    System,
+    SourceSerif,
+    Literata,
+    Serif,
+}
+
+#[uniffi::remote(Enum)]
+pub enum FontSize {
+    Xxxs,
+    Xxs,
+    Xs,
+    S,
+    M,
+    L,
+    Xl,
+    Xxl,
+    Xxxl,
+}
+
+#[uniffi::remote(Enum)]
+pub enum Clock {
+    System,
+    H24,
+    H12,
+}
+
+#[uniffi::remote(Enum)]
+pub enum DateFormat {
+    System,
+    DayMonth,
+    MonthDay,
+    Iso,
 }
 
 #[uniffi::remote(Enum)]
@@ -504,6 +555,13 @@ impl Skvaller {
             theme: s.theme,
             mark_read_on: s.mark_read_on,
             confirm_mark_all_read: s.confirm_mark_all_read,
+            ui_font: s.ui_font,
+            headline_font: s.headline_font,
+            article_font: s.article_font,
+            font_size: s.font_size,
+            clock: s.clock,
+            date_format: s.date_format,
+            language: s.language,
         }
     }
 
@@ -517,6 +575,13 @@ impl Skvaller {
             s.theme = settings.theme;
             s.mark_read_on = settings.mark_read_on;
             s.confirm_mark_all_read = settings.confirm_mark_all_read;
+            s.ui_font = settings.ui_font;
+            s.headline_font = settings.headline_font;
+            s.article_font = settings.article_font;
+            s.font_size = settings.font_size;
+            s.clock = settings.clock;
+            s.date_format = settings.date_format;
+            s.language = settings.language;
         })?)
     }
 

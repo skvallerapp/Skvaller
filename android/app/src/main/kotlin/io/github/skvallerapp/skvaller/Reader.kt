@@ -29,14 +29,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.ByteArrayInputStream
-import java.time.Instant
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.skvaller_ffi.ArticleView
+import uniffi.skvaller_ffi.Font
+import uniffi.skvaller_ffi.FontSize
 import uniffi.skvaller_ffi.MarkReadOn
 import uniffi.skvaller_ffi.Skvaller
 import uniffi.skvaller_ffi.Theme
@@ -123,11 +122,20 @@ private fun ArticleWebView(article: ArticleView, skvaller: Skvaller, modifier: M
     val context = LocalContext.current
     val background = colors.list.toArgb()
     // System as it is now: the WebView's own idea of it follows the activity's theme, a dark one.
-    val theme = when (val chosen = store.settings?.theme ?: Theme.SYSTEM) {
+    val chosen = store.settings
+    val theme = when (val t = chosen?.theme ?: Theme.SYSTEM) {
         Theme.ESPRESSO -> "espresso"
-        else -> if (isDark(chosen)) "dark" else "light"
+        else -> if (isDark(t)) "dark" else "light"
     }
-    val document = remember(article.id, article.html, theme) { document(context, article, theme) }
+    val look = Look(
+        theme,
+        chosen?.headlineFont ?: Font.INTER,
+        chosen?.articleFont ?: Font.LITERATA,
+        chosen?.fontSize ?: FontSize.M,
+    )
+    // The dates follow the settings too: Dates is state.
+    val date = Dates.full(article.published)
+    val document = remember(article.id, article.html, look, date) { document(context, article, look, date) }
     AndroidView(
         modifier = modifier,
         factory = {
@@ -144,6 +152,15 @@ private fun ArticleWebView(article: ArticleView, skvaller: Skvaller, modifier: M
                         if (url.startsWith("data:")) return null
                         // The document itself, loaded from a string.
                         if (url == BASE) return null
+                        // A bundled font, from the app's own files; to the document, from
+                        // another origin, so it says the document may use it.
+                        Fonts.file(url)?.let { file ->
+                            return WebResourceResponse(
+                                "font/ttf", null, 200, "OK",
+                                mapOf("Access-Control-Allow-Origin" to "*"),
+                                view.context.assets.open("fonts/$file"),
+                            )
+                        }
                         val fetched = skvaller.fetch(url)
                             ?: return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
                         val type = fetched.contentType.orEmpty()
@@ -176,24 +193,27 @@ private const val BASE = "about:blank"
 
 private var frameCss: String? = null
 
+/** How the settings have the reader's document look: frame.css's `data-theme`, fonts and size. */
+private data class Look(val theme: String, val headline: Font, val article: Font, val size: FontSize)
+
 /**
  * The reader's document, as the desktop's `article::document` makes it, sized for a phone,
- * in [theme]: frame.css's `data-theme`.
+ * with [date] in its header.
  */
-private fun document(context: Context, article: ArticleView, theme: String): String {
+private fun document(context: Context, article: ArticleView, look: Look, date: String): String {
     val css = frameCss ?: context.assets.open("frame.css").bufferedReader().use { it.readText() }.also { frameCss = it }
-    val date = Instant.ofEpochMilli(article.published).atZone(zone)
-        .format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.LONG, FormatStyle.SHORT))
     val author = article.author.trim()
     val byline = listOfNotNull(
         author.takeIf { it.isNotEmpty() && !it.equals(article.feedTitle.trim(), ignoreCase = true) }?.let(::escape),
         escape(article.feedTitle),
     ).joinToString("<br>")
-    val vars = "--article-font: system-ui, sans-serif; --headline-font: system-ui, sans-serif; " +
-        "--line-width: 38em; --article-scale: 1; --article-meta-scale: 1"
-    return "<!doctype html><html data-theme=\"$theme\" data-motion=\"on\" style=\"$vars\"><head>" +
+    val vars = "--article-font: ${Fonts.stack(look.article)}; --headline-font: ${Fonts.stack(look.headline)}; " +
+        "--line-width: 38em; --article-scale: ${Fonts.factor(look.size, Fonts.ARTICLE)}; " +
+        "--article-meta-scale: ${Fonts.factor(look.size, Fonts.ARTICLE_META)}"
+    return "<!doctype html><html data-theme=\"${look.theme}\" data-motion=\"on\" style=\"${escape(vars)}\"><head>" +
         "<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
-        "<style>$css\nbody { padding: 20px 18px 48px; }\nh1 { font-size: 26px; }</style></head>" +
+        "<style>${Fonts.faces(look.headline, look.article)}\n$css\nbody { padding: 20px 18px 48px; }\n" +
+        "h1 { font-size: calc(26px * var(--article-scale)); }</style></head>" +
         "<body><article><header><div class=\"date\">${escape(date)}</div>" +
         "<h1><a href=\"${escape(article.url)}\">${escape(article.title)}</a></h1>" +
         "<div class=\"source\">$byline</div></header>${article.html}</article></body></html>"

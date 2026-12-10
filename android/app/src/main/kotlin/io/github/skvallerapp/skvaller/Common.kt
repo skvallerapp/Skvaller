@@ -37,11 +37,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uniffi.skvaller_ffi.Filter
@@ -63,37 +58,11 @@ fun <T> load(vararg keys: Any?, block: (Skvaller) -> T): State<Result<T>?> {
     }
 }
 
-val zone: ZoneId get() = ZoneId.systemDefault()
-private val timeFormat = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
-private val dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)
-private val shortDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-
-fun date(millis: Long): LocalDate = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
-
-fun time(millis: Long): String = Instant.ofEpochMilli(millis).atZone(zone).format(timeFormat)
-
-/**
- * A day as the list's headers name it: Today or Yesterday in the app's words, or the full
- * date in the region's, as the desktop formats dates.
- */
-fun dayName(day: LocalDate): String {
-    val today = LocalDate.now(zone)
-    return when (day) {
-        today -> I18n.t("format.todayName")
-        today.minusDays(1) -> I18n.t("format.yesterdayName")
-        else -> day.format(dateFormat)
-    }
-}
-
-/** When something happened, as the accounts screen says it: "Today at 19:51". */
-fun moment(millis: Long): String {
-    val day = date(millis)
-    val today = LocalDate.now(zone)
-    return when (day) {
-        today -> I18n.t("format.today", "time" to time(millis))
-        today.minusDays(1) -> I18n.t("format.yesterday", "time" to time(millis))
-        else -> "${day.format(shortDate)}, ${time(millis)}"
-    }
+/** The name of all of an account's articles in [filter]: "All Unread". */
+fun allTitle(filter: Filter): String = when (filter) {
+    Filter.UNREAD -> I18n.t("views.unread.all")
+    Filter.STARRED -> I18n.t("views.starred.all")
+    Filter.ALL -> I18n.t("views.all.all")
 }
 
 /** The empty list's message for [filter]. */
@@ -124,7 +93,7 @@ fun TopBar(
         Box(Modifier.width(sides)) {
             if (onBack != null) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.Back, contentDescription = "Back", tint = colors.text2)
+                    Icon(Icons.Back, contentDescription = I18n.t("common.back"), tint = colors.text2)
                 }
             }
         }
