@@ -1,17 +1,25 @@
 package io.github.skvallerapp.skvaller
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -29,6 +37,7 @@ import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uniffi.skvaller_ffi.ListScope
+import uniffi.skvaller_ffi.Theme
 
 /** The article's width beside the list on a wide screen. */
 private val ARTICLE_PANE = 560.dp
@@ -36,7 +45,9 @@ private val ARTICLE_PANE = 560.dp
 /** The screens, as keys on the back stack. */
 data object AccountsKey
 data object AddAccountKey
+data object SettingsKey
 data class AccountKey(val accountId: String)
+data class AccountSettingsKey(val accountId: String)
 data class ListKey(val accountId: String, val scope: ListScope, val title: String)
 data class ArticleKey(val accountId: String, val articleId: String)
 
@@ -54,7 +65,9 @@ private const val SEP = "\u0000"
 private fun encode(key: Any): String = when (key) {
     AccountsKey -> listOf("accounts")
     AddAccountKey -> listOf("add")
+    SettingsKey -> listOf("settings")
     is AccountKey -> listOf("account", key.accountId)
+    is AccountSettingsKey -> listOf("accountSettings", key.accountId)
     is ListKey -> {
         val (kind, id) = when (val scope = key.scope) {
             ListScope.All -> "all" to ""
@@ -72,7 +85,9 @@ private fun decode(saved: String): Any? {
     return when (f[0]) {
         "accounts" -> AccountsKey
         "add" -> AddAccountKey
+        "settings" -> SettingsKey
         "account" -> AccountKey(f[1])
+        "accountSettings" -> AccountSettingsKey(f[1])
         "list" -> ListKey(
             f[1],
             when (f[2]) {
@@ -91,7 +106,36 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { SkvallerTheme { App() } }
+        setContent {
+            val store = store
+            // The theme is known before the first screen shows, so it doesn't flash. The
+            // app failing to open shows on the screens, in the System theme. Loaded once a
+            // process: a later load could undo a choice not yet saved.
+            var ready by remember { mutableStateOf(store.settings != null) }
+            LaunchedEffect(Unit) {
+                if (ready) return@LaunchedEffect
+                withContext(Dispatchers.IO) { runCatching { store.loadSettings() } }
+                ready = true
+            }
+            val theme = store.settings?.theme ?: Theme.SYSTEM
+            // The status and navigation bars' icons as dark or light as the theme.
+            val dark = isDark(theme)
+            LaunchedEffect(dark) {
+                enableEdgeToEdge(
+                    SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+                    // As enableEdgeToEdge's own default, a scrim behind three-button navigation.
+                    SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { dark },
+                )
+            }
+            SkvallerTheme(theme) {
+                if (ready) App() else Box(Modifier.fillMaxSize().background(colors.list))
+            }
+        }
+    }
+
+    private companion object {
+        val LIGHT_SCRIM = Color.argb(0xe6, 0xff, 0xff, 0xff)
+        val DARK_SCRIM = Color.argb(0x80, 0x1b, 0x1b, 0x1b)
     }
 }
 
@@ -132,7 +176,14 @@ private fun App() {
         backStack.add(key)
     }
     val back: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
-    Box(Modifier.fillMaxSize().background(colors.list)) {
+    // Clear of the navigation bar and a cutout at the sides, as in landscape; the screens
+    // pad the top and bottom themselves.
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(colors.list)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+    ) {
         NavDisplay(
             backStack = backStack,
             onBack = back,
@@ -156,11 +207,15 @@ private fun App() {
                 NavEntry(key, metadata = pane) {
                     when (key) {
                         is AccountsKey -> AccountsScreen(push)
+                        is SettingsKey -> SettingsScreen(back)
                         is AddAccountKey -> AddAccountScreen(onBack = back, onAdded = { id ->
                             back()
                             push(AccountKey(id))
                         })
                         is AccountKey -> AccountScreen(key.accountId, push, back)
+                        is AccountSettingsKey -> AccountSettingsScreen(key.accountId, back, onRemoved = {
+                            while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+                        })
                         is ListKey -> ArticleListScreen(key, push, back)
                         is ArticleKey -> ReaderScreen(key, back)
                         else -> error("No screen for $key")

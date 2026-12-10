@@ -1,8 +1,7 @@
 package io.github.skvallerapp.skvaller
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -29,7 +27,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,10 +59,12 @@ fun AccountsScreen(push: (Any) -> Unit) {
     val scope = rememberCoroutineScope()
     val accounts by load { it.accounts() }
     var refreshing by remember { mutableStateOf(false) }
-    var removing by remember { mutableStateOf<AccountRow?>(null) }
 
     Column(Modifier.fillMaxSize().background(colors.sidebar)) {
         TopBar(I18n.t("accounts.menu"), onBack = null) {
+            IconButton(onClick = { push(SettingsKey) }) {
+                Icon(Icons.Settings, contentDescription = I18n.t("settings.label"), tint = colors.text2)
+            }
             IconButton(onClick = { push(AddAccountKey) }) {
                 Icon(Icons.Plus, contentDescription = I18n.t("addAccount.title"), tint = colors.text2)
             }
@@ -86,40 +85,21 @@ fun AccountsScreen(push: (Any) -> Unit) {
         ) {
             LazyColumn(Modifier.fillMaxSize()) {
                 items(accounts?.getOrNull().orEmpty(), key = { it.id }) { account ->
-                    AccountItem(account, onOpen = { push(AccountKey(account.id)) }, onRemove = { removing = account })
+                    AccountItem(account, onOpen = { push(AccountKey(account.id)) })
                     Separator(indent = 72)
                 }
             }
         }
         Spacer(Modifier.navigationBarsPadding())
     }
-
-    removing?.let { account ->
-        AlertDialog(
-            onDismissRequest = { removing = null },
-            title = { Text(I18n.t("settings.removeQuestion", "account" to account.name)) },
-            text = { Text(I18n.t(if (account.local) "settings.removeLocal" else "settings.removeSync")) },
-            confirmButton = {
-                TextButton(onClick = {
-                    removing = null
-                    scope.launch {
-                        withContext(Dispatchers.IO) { runCatching { store.skvaller.removeAccount(account.id) } }
-                        store.bump()
-                    }
-                }) { Text(I18n.t("settings.remove"), color = colors.error) }
-            },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text(I18n.t("common.cancel")) } },
-        )
-    }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AccountItem(account: AccountRow, onOpen: () -> Unit, onRemove: () -> Unit) {
+private fun AccountItem(account: AccountRow, onOpen: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = onOpen, onLongClick = onRemove)
+            .clickable(onClick = onOpen)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

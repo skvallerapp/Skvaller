@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The window before the first screen draws: the list's color, light or dark as the
+         system is, so a launch doesn't flash. -->
+    <style name="Theme.Skvaller" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window</item>
+    </style>
+    <color name="window">#FAFAF9</color>
+</resources>

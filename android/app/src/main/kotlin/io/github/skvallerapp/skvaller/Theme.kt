@@ -16,8 +16,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
+import uniffi.skvaller_ffi.Theme
 
-/** The app's colors: the desktop's app.css, Light and Dark, so both look like one app. */
+/** The app's colors: the desktop's app.css, each theme, so both look like one app. */
 @Immutable
 data class Palette(
     val sidebar: Color,
@@ -32,6 +33,8 @@ data class Palette(
     val iconOn: Color,
     val star: Color,
     val error: Color,
+    /** Dialogs and menus. */
+    val popover: Color,
 )
 
 private val Light = Palette(
@@ -47,6 +50,7 @@ private val Light = Palette(
     iconOn = Color(0xFF9A5136),
     star = Color(0xFFE0A21B),
     error = Color(0xFFB52F28),
+    popover = Color(0xFFFAFAF9),
 )
 
 private val Dark = Palette(
@@ -62,6 +66,23 @@ private val Dark = Palette(
     iconOn = Color(0xFF8AA4C8),
     star = Color(0xFFF0B63A),
     error = Color(0xFFF0776C),
+    popover = Color(0xFF2A2A2D),
+)
+
+private val Espresso = Palette(
+    sidebar = Color(0xFF241815),
+    list = Color(0xFF2D211E),
+    text = Color(0xFFE0DEDD),
+    text2 = Color(0xFFC1BDBC),
+    text3 = Color(0xFF9E928D),
+    textRead = Color(0xFFC1BDBC),
+    separator = Color(0x17FFECE0),
+    pressed = Color(0x17FFECE0),
+    accent = Color(0xFF9A6342),
+    iconOn = Color(0xFFCFA080),
+    star = Color(0xFFF0B63A),
+    error = Color(0xFFF4847A),
+    popover = Color(0xFF382A26),
 )
 
 val LocalPalette = staticCompositionLocalOf { Light }
@@ -69,11 +90,24 @@ val LocalPalette = staticCompositionLocalOf { Light }
 /** The palette of the composition: `colors.text` and so on. */
 val colors: Palette @Composable get() = LocalPalette.current
 
+/** Whether [theme] is a dark one, as the system is now for System. */
 @Composable
-fun SkvallerTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val palette = if (dark) Dark else Light
-    // Material only for what its components draw: text fields, dialogs, the pull indicator.
+fun isDark(theme: Theme): Boolean = when (theme) {
+    Theme.SYSTEM -> isSystemInDarkTheme()
+    Theme.LIGHT -> false
+    Theme.DARK, Theme.ESPRESSO -> true
+}
+
+@Composable
+fun SkvallerTheme(theme: Theme, content: @Composable () -> Unit) {
+    val dark = isDark(theme)
+    val palette = when {
+        theme == Theme.ESPRESSO -> Espresso
+        dark -> Dark
+        else -> Light
+    }
+    // Material only for what its components draw: text fields, dialogs, switches, the pull
+    // indicator.
     val scheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(
         primary = palette.accent,
         // The desktop's --accent-text, white on the accent in both.
@@ -83,6 +117,11 @@ fun SkvallerTheme(content: @Composable () -> Unit) {
         onSurface = palette.text,
         onBackground = palette.text,
         error = palette.error,
+        onSurfaceVariant = palette.text2,
+        outline = palette.text3,
+        surfaceContainerHigh = palette.popover,
+        // A switch's track when off.
+        surfaceContainerHighest = palette.sidebar,
     )
     CompositionLocalProvider(LocalPalette provides palette) {
         MaterialTheme(colorScheme = scheme, content = content)
@@ -126,6 +165,11 @@ object Icons {
     val Check = line("check") { moveTo(5f, 12.5f); lineTo(10f, 17.5f); lineTo(19f, 7f) }
     val Back = line("back") { moveTo(15f, 5f); lineTo(8f, 12f); lineTo(15f, 19f) }
     val Chevron = line("chevron") { moveTo(10f, 6f); lineTo(16f, 12f); lineTo(10f, 18f) }
+    val Settings = line("settings") {
+        moveTo(4f, 6f); lineTo(20f, 6f); moveTo(9f, 3.5f); lineTo(9f, 8.5f)
+        moveTo(4f, 12f); lineTo(20f, 12f); moveTo(15f, 9.5f); lineTo(15f, 14.5f)
+        moveTo(4f, 18f); lineTo(20f, 18f); moveTo(7f, 15.5f); lineTo(7f, 20.5f)
+    }
     val Plus = line("plus") { moveTo(12f, 5f); lineTo(12f, 19f); moveTo(5f, 12f); lineTo(19f, 12f) }
     val Open = line("open") {
         moveTo(14f, 5f); lineTo(19f, 5f); lineTo(19f, 10f)

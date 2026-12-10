@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -50,7 +52,11 @@ fun AccountScreen(accountId: String, push: (Any) -> Unit, back: () -> Unit) {
     fun open(scope: ListScope, title: String) = push(ListKey(accountId, scope, title))
 
     Column(Modifier.fillMaxSize().background(colors.sidebar)) {
-        TopBar(account?.getOrNull()?.name.orEmpty(), onBack = back)
+        TopBar(account?.getOrNull()?.name.orEmpty(), onBack = back) {
+            IconButton(onClick = { push(AccountSettingsKey(accountId)) }) {
+                Icon(Icons.Settings, contentDescription = I18n.t("settings.label"), tint = colors.text2)
+            }
+        }
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = {

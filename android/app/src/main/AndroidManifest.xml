@@ -7,7 +7,7 @@
         android:name=".SkvallerApplication"
         android:label="${appLabel}"
         android:icon="@mipmap/ic_launcher"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/Theme.Skvaller">
         <activity
             android:name=".MainActivity"
             android:exported="true">

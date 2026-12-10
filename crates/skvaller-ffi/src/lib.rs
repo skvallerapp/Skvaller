@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use skvaller_app::{AccountKind, App, Dirs};
+use skvaller_app::{AccountChange, AccountKind, App, Dirs, MarkReadOn, SyncSchedule, Theme};
 use skvaller_core::{Scope, Selection, View};
 use tokio::sync::broadcast::error::RecvError;
 
@@ -61,6 +61,65 @@ pub struct AccountRow {
     pub unauthorized: bool,
     /// A sync found the cache damaged.
     pub cache_broken: bool,
+}
+
+/// The shared settings the Android app offers: those a phone has no setting of its own for.
+#[derive(Clone, Copy, Debug, uniffi::Record)]
+pub struct AppSettings {
+    pub theme: Theme,
+    pub mark_read_on: MarkReadOn,
+    /// Ask before marking every article in a list as read.
+    pub confirm_mark_all_read: bool,
+}
+
+#[uniffi::remote(Enum)]
+pub enum Theme {
+    System,
+    Light,
+    Dark,
+    Espresso,
+}
+
+#[uniffi::remote(Enum)]
+pub enum MarkReadOn {
+    Open,
+    Delay,
+    Manual,
+}
+
+#[uniffi::remote(Enum)]
+pub enum SyncSchedule {
+    Manual,
+    OnStart,
+    Every(u32),
+}
+
+#[uniffi::remote(Record)]
+pub struct AccountChange {
+    #[uniffi(default = None)]
+    pub description: Option<String>,
+    #[uniffi(default = None)]
+    pub sync: Option<SyncSchedule>,
+    #[uniffi(default = None)]
+    pub keep_read_days: Option<u32>,
+    #[uniffi(default = None)]
+    pub keep_unread_days: Option<u32>,
+    #[uniffi(default = None)]
+    pub sync_on_wake: Option<bool>,
+}
+
+/// An account's own settings, as its settings screen shows them.
+#[derive(Debug, uniffi::Record)]
+pub struct AccountSettings {
+    pub name: String,
+    /// The sync service's address; none for a local account, which fetches feeds itself.
+    pub server: Option<String>,
+    pub sync: SyncSchedule,
+    /// How long read, unstarred articles stay, in days.
+    pub keep_read_days: u32,
+    /// How long unread, unstarred articles stay, in days; 0 keeps them. Only a local
+    /// account's.
+    pub keep_unread_days: u32,
 }
 
 /// Which articles a screen shows: the bottom bar's choice.
@@ -435,6 +494,65 @@ impl Skvaller {
     #[expect(clippy::needless_pass_by_value, reason = "UniFFI passes lists owned")]
     pub fn mark_all_read(&self, account_id: &str, ids: Vec<String>) -> Result<()> {
         Ok(self.app.mark_all_read(account_id, &ids)?)
+    }
+
+    /// The shared settings the app offers.
+    #[must_use]
+    pub fn settings(&self) -> AppSettings {
+        let s = self.app.settings();
+        AppSettings {
+            theme: s.theme,
+            mark_read_on: s.mark_read_on,
+            confirm_mark_all_read: s.confirm_mark_all_read,
+        }
+    }
+
+    /// Saves `settings`, leaving the rest of the shared settings as they are.
+    ///
+    /// # Errors
+    ///
+    /// As `App::change_settings`.
+    pub fn set_settings(&self, settings: AppSettings) -> Result<()> {
+        Ok(self.app.change_settings(|s| {
+            s.theme = settings.theme;
+            s.mark_read_on = settings.mark_read_on;
+            s.confirm_mark_all_read = settings.confirm_mark_all_read;
+        })?)
+    }
+
+    /// The account's own settings.
+    ///
+    /// # Errors
+    ///
+    /// [`SkvallerError::Failed`] when there is no such account.
+    pub fn account_settings(&self, account_id: &str) -> Result<AccountSettings> {
+        let account = self
+            .app
+            .account(account_id)
+            .ok_or_else(|| SkvallerError::from(skvaller_app::Error::NoAccount))?;
+        let server = match &account.kind {
+            AccountKind::Greader { server, .. } => Some(server.clone()),
+            AccountKind::Local => None,
+        };
+        Ok(AccountSettings {
+            name: account.description,
+            server,
+            sync: account.sync,
+            keep_read_days: account.keep_read_days,
+            keep_unread_days: account.keep_unread_days,
+        })
+    }
+
+    /// Changes the account's name or sync settings; a schedule change reaches its
+    /// background sync at once.
+    ///
+    /// # Errors
+    ///
+    /// As `App::update_account`.
+    #[expect(clippy::needless_pass_by_value, reason = "UniFFI passes records owned")]
+    pub fn update_account(&self, account_id: &str, change: AccountChange) -> Result<()> {
+        let _entered = self.runtime.enter();
+        Ok(self.app.update_account(account_id, &change)?)
     }
 
     /// Signs in to a Google Reader API server and adds the account; returns its ID.

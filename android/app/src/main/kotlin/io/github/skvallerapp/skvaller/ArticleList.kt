@@ -110,6 +110,13 @@ fun ArticleListScreen(key: ListKey, push: (Any) -> Unit, back: () -> Unit) {
 
     val unread = loaded?.getOrNull()?.articles?.filter { !it.read }.orEmpty()
 
+    fun markAll() {
+        val ids = unread.map { it.id }
+        // Unread empties of the rows it kept, as the desktop's does.
+        shown.clear()
+        act { it.markAllRead(key.accountId, ids) }
+    }
+
     // Beside the account, the account's pane has the back button and the filters.
     val first = leftmost(ListDetailPaneScaffoldRole.Detail)
     Column(Modifier.fillMaxSize().background(colors.list)) {
@@ -145,7 +152,9 @@ fun ArticleListScreen(key: ListKey, push: (Any) -> Unit, back: () -> Unit) {
             }
         }
         BottomBar(filters = first, leading = {
-            IconButton(onClick = { asking = true }, enabled = unread.isNotEmpty()) {
+            IconButton(onClick = {
+                if (store.settings?.confirmMarkAllRead != false) asking = true else markAll()
+            }, enabled = unread.isNotEmpty()) {
                 Icon(
                     Icons.Check,
                     contentDescription = I18n.t("list.markAll"),
@@ -162,10 +171,7 @@ fun ArticleListScreen(key: ListKey, push: (Any) -> Unit, back: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     asking = false
-                    val ids = unread.map { it.id }
-                    // Unread empties of the rows it kept, as the desktop's does.
-                    shown.clear()
-                    act { it.markAllRead(key.accountId, ids) }
+                    markAll()
                 }) { Text(I18n.t("list.markAll")) }
             },
             dismissButton = { TextButton(onClick = { asking = false }) { Text(I18n.t("common.cancel")) } },

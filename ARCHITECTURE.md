@@ -216,6 +216,12 @@ The Android app, in Kotlin and Jetpack Compose.
   is saved as strings, so it outlives a rotation and the process.
   Each screen loads again from the cache on every change the listener hears. A list
   keeps the rows it showed until it is left (`Kept`), as `ui/listed` does on the desktop.
+- Settings are config.json's, as on the desktop, but only those a phone has none of its
+  own for: the theme, when an article is marked read and asking before marking all,
+  and each account's name, schedule and retention. `Store` holds the shared ones as
+  state, loaded once before the first screen shows so the screens don't flash, and
+  saves them, like the changes a settings screen makes as it closes, on one background
+  thread in order.
 - The reader is a WebView of `ready_article`'s HTML in the desktop's `frame.css`, with
   scripts and file access off. Every request it makes goes through `Skvaller::fetch`,
   core's guarded client, so the request filter's rules hold on Android too; its links

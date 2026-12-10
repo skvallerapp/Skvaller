@@ -7,18 +7,24 @@ import android.util.LruCache
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import uniffi.skvaller_ffi.AppSettings
 import uniffi.skvaller_ffi.ChangeListener
 import uniffi.skvaller_ffi.Filter
 import uniffi.skvaller_ffi.Skvaller
 
 /**
  * The app as the screens see it: the Rust app, a revision that every cache change and
- * sync status bumps, so the screens load again, and the bottom bar's filter.
+ * sync status bumps, so the screens load again, the settings, and the bottom bar's filter.
  */
 class Store(context: Context) {
     private val prefs = context.getSharedPreferences("skvaller", Context.MODE_PRIVATE)
@@ -40,6 +46,36 @@ class Store(context: Context) {
 
     /** Loads every screen again, as after a change the app made itself. */
     fun bump() = _revision.update { it + 1 }
+
+    /**
+     * Work that outlives the screen that starts it, such as a save as a screen closes. One
+     * at a time, so changes are saved in the order made.
+     */
+    private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+
+    /** Runs [action] on the app off the main thread, then loads the screens again. */
+    fun change(action: (Skvaller) -> Unit) {
+        io.launch {
+            runCatching { action(skvaller) }
+            bump()
+        }
+    }
+
+    /** The shared settings: `null` until [loadSettings], which the app's screen waits for. */
+    var settings: AppSettings? by mutableStateOf(null)
+        private set
+
+    /** Reads the settings: call it off the main thread. */
+    fun loadSettings() {
+        val loaded = skvaller.settings()
+        Snapshot.withMutableSnapshot { settings = loaded }
+    }
+
+    /** Shows [settings] at once and saves them. */
+    fun save(settings: AppSettings) {
+        this.settings = settings
+        io.launch { runCatching { skvaller.setSettings(settings) } }
+    }
 
     /** The bottom bar's choice, kept between launches. */
     var filter: Filter by mutableStateOf(
