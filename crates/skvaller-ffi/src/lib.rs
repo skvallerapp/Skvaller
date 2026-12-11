@@ -13,7 +13,7 @@ use skvaller_app::{
     AccountChange, AccountKind, App, Clock, DateFormat, Dirs, Font, FontSize, MarkReadOn,
     SyncSchedule, Theme,
 };
-use skvaller_core::{Scope, Selection, View};
+use skvaller_core::{ArticleSummary, Scope, Selection, View};
 use tokio::sync::broadcast::error::RecvError;
 
 #[cfg(target_os = "android")]
@@ -249,6 +249,8 @@ pub struct FeedRow {
     pub icon: Option<String>,
     /// Its articles in the filter; unread ones in All.
     pub count: i64,
+    /// Its articles open in Reader View.
+    pub reader_view: bool,
 }
 
 /// A folder and its feeds shown in the filter.
@@ -298,6 +300,8 @@ pub struct ArticleView {
     pub published: i64,
     pub read: bool,
     pub starred: bool,
+    /// Its feed's articles open in Reader View.
+    pub reader_view: bool,
     /// The body, made safe by `ready_article`: no scripts, absolute https URLs. Still to be
     /// shown with scripts off and every request loaded through [`Skvaller::fetch`].
     pub html: String,
@@ -418,6 +422,7 @@ impl Skvaller {
                         title: feed.title.clone(),
                         icon: feed.icon.clone(),
                         count,
+                        reader_view: feed.reader_view,
                     });
             }
         }
@@ -456,25 +461,30 @@ impl Skvaller {
         filter: Filter,
         scope: ListScope,
     ) -> Result<Vec<ArticleRow>> {
-        let library = self.app.library(account_id)?;
         let selection = Selection {
             view: filter.into(),
             scope: scope.into(),
         };
-        Ok(self
-            .app
-            .articles(account_id, &selection)?
-            .into_iter()
-            .map(|a| ArticleRow {
-                feed_title: library.feed(&a.feed_id).map_or_default(|f| f.title.clone()),
-                id: a.id,
-                feed_id: a.feed_id,
-                title: a.title,
-                published: a.published,
-                read: a.read,
-                starred: a.starred,
-            })
-            .collect())
+        self.rows(account_id, self.app.articles(account_id, &selection)?)
+    }
+
+    /// The account's articles in `filter` and `scope` that match `query`, newest first.
+    ///
+    /// # Errors
+    ///
+    /// As `App::search`.
+    pub fn search(
+        &self,
+        account_id: &str,
+        filter: Filter,
+        scope: ListScope,
+        query: &str,
+    ) -> Result<Vec<ArticleRow>> {
+        let selection = Selection {
+            view: filter.into(),
+            scope: scope.into(),
+        };
+        self.rows(account_id, self.app.search(account_id, &selection, query)?)
     }
 
     /// The start of the article's text, for its row: empty without any.
@@ -502,15 +512,13 @@ impl Skvaller {
             .app
             .article_html(account_id, article_id)?
             .unwrap_or_default();
-        let feed_title = self
-            .app
-            .library(account_id)?
-            .feed(&a.feed_id)
-            .map_or_default(|f| f.title.clone());
+        let library = self.app.library(account_id)?;
+        let feed = library.feed(&a.feed_id);
         Ok(Some(ArticleView {
             html: skvaller_core::ready_article(&html, &a.url),
+            feed_title: feed.map_or_default(|f| f.title.clone()),
+            reader_view: feed.is_some_and(|f| f.reader_view),
             id: a.id,
-            feed_title,
             title: a.title,
             author: a.author,
             url: a.url,
@@ -518,6 +526,37 @@ impl Skvaller {
             read: a.read,
             starred: a.starred,
         }))
+    }
+
+    /// The article's Reader View, made safe as [`ArticleView::html`] is: the text of its
+    /// web page, from the cache or else fetched. `None` when the page has nothing
+    /// readable, or was given up on and `retry` is false. Blocks on the network.
+    ///
+    /// # Errors
+    ///
+    /// As `App::full_text`.
+    pub fn full_text(
+        &self,
+        account_id: &str,
+        article_id: &str,
+        retry: bool,
+    ) -> Result<Option<String>> {
+        let Some(a) = self.app.article(account_id, article_id)? else {
+            return Ok(None);
+        };
+        let html = self
+            .runtime
+            .block_on(self.app.full_text(account_id, article_id, retry))?;
+        Ok(html.map(|html| skvaller_core::ready_article(&html, &a.url)))
+    }
+
+    /// Opens the feed's articles in Reader View from now on, or stops.
+    ///
+    /// # Errors
+    ///
+    /// As `App::set_feed_reader_view`.
+    pub fn set_feed_reader_view(&self, account_id: &str, feed_id: &str, on: bool) -> Result<()> {
+        Ok(self.app.set_feed_reader_view(account_id, feed_id, on)?)
     }
 
     /// Loads `url` for the reader's document, as the desktop's request filter does:
@@ -763,6 +802,25 @@ impl Skvaller {
                 }
             }
         });
+    }
+}
+
+impl Skvaller {
+    /// `articles` as the list shows them, each with its feed's title.
+    fn rows(&self, account_id: &str, articles: Vec<ArticleSummary>) -> Result<Vec<ArticleRow>> {
+        let library = self.app.library(account_id)?;
+        Ok(articles
+            .into_iter()
+            .map(|a| ArticleRow {
+                feed_title: library.feed(&a.feed_id).map_or_default(|f| f.title.clone()),
+                id: a.id,
+                feed_id: a.feed_id,
+                title: a.title,
+                published: a.published,
+                read: a.read,
+                starred: a.starred,
+            })
+            .collect())
     }
 }
 

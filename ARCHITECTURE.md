@@ -230,9 +230,10 @@ The Android app, in Kotlin and Jetpack Compose.
   bundled fonts, from the assets, and the reader serves them to its document from
   there.
 - The reader is a WebView of `ready_article`'s HTML in the desktop's `frame.css`, with
-  scripts and file access off. Every request it makes goes through `Skvaller::fetch`,
-  core's guarded client, so the request filter's rules hold on Android too; its links
-  open in a Custom Tab.
+  scripts and file access off. Reader View's text goes through `ready_article` too, in
+  `Skvaller::full_text`, as the desktop's `article::document` does. Every request it
+  makes goes through `Skvaller::fetch`, core's guarded client, so the request filter's
+  rules hold on Android too; its links open in a Custom Tab.
 - Once the app's screen opens, `App::start_sync`'s loops sync as on the desktop, while
   its process lives. `Skvaller::open` only makes its runtime the sync runtime
   (`App::use_sync_runtime`), so when `SyncWorker` opens the app no loop starts and an

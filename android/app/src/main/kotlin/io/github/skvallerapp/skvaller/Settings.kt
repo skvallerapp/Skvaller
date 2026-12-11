@@ -26,7 +26,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -45,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import uniffi.skvaller_ffi.AccountChange
 import uniffi.skvaller_ffi.Clock
 import uniffi.skvaller_ffi.DateFormat
+import uniffi.skvaller_ffi.Filter
 import uniffi.skvaller_ffi.MarkReadOn
 import uniffi.skvaller_ffi.SyncSchedule
 import uniffi.skvaller_ffi.Theme
@@ -141,7 +144,7 @@ private val KEEP_UNREAD = listOf(30u, 90u, 180u, 365u, 0u)
  * which goes back to the accounts with [onRemoved].
  */
 @Composable
-fun AccountSettingsScreen(accountId: String, back: () -> Unit, onRemoved: () -> Unit) {
+fun AccountSettingsScreen(accountId: String, push: (Any) -> Unit, back: () -> Unit, onRemoved: () -> Unit) {
     val store = store
     val loaded by load(accountId) { it.accountSettings(accountId) }
     val account = loaded?.getOrNull()
@@ -181,6 +184,17 @@ fun AccountSettingsScreen(accountId: String, back: () -> Unit, onRemoved: () -> 
                     }),
                 )
                 account.server?.let { ValueRow(I18n.t("settings.server"), it) }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button) { push(ReaderViewKey(accountId)) }
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(I18n.t("settings.readerViewRow"), color = colors.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                    SmallIcon(Icons.Chevron)
+                }
             }
             Section(I18n.t("settings.syncing"), note = I18n.t("settings.keepStarredNote")) {
                 ChoiceRow(I18n.t("settings.syncSchedule"), SCHEDULES, account.sync, ::scheduleName) {
@@ -218,6 +232,35 @@ fun AccountSettingsScreen(accountId: String, back: () -> Unit, onRemoved: () -> 
             name = null
             store.change { it.removeAccount(accountId) }
             onRemoved()
+        }
+    }
+}
+
+/** Which of the account's feeds open their articles in Reader View, as the desktop's page. */
+@Composable
+fun ReaderViewSettingsScreen(accountId: String, back: () -> Unit) {
+    val store = store
+    val loaded by load(accountId) { s ->
+        s.library(accountId, Filter.ALL).let { lib -> lib.folders.flatMap { it.feeds } + lib.feeds }
+            .sortedBy { it.title.lowercase() }
+    }
+    val set = remember(accountId) { mutableStateMapOf<String, Boolean>() }
+    // Loaded again, the switches show what was saved, a failed save too.
+    LaunchedEffect(loaded) { set.clear() }
+    Column(Modifier.fillMaxSize().background(colors.list)) {
+        TopBar(I18n.t("settings.readerView"), onBack = back)
+        loaded?.exceptionOrNull()?.let { Message(it.message.orEmpty(), colors.error) }
+        val feeds = loaded?.getOrNull() ?: return@Column
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+            if (feeds.isEmpty()) Message(I18n.t("settings.noSubscriptions"))
+            for (feed in feeds) {
+                // As set here, at once: a second tap before the screen loads again turns it back.
+                SwitchRow(feed.title, set[feed.id] ?: feed.readerView) { on ->
+                    set[feed.id] = on
+                    store.change { it.setFeedReaderView(accountId, feed.id, on) }
+                }
+            }
+            Text(I18n.t("settings.readerViewNote"), color = colors.text3, fontSize = 13.sp, modifier = Modifier.padding(16.dp, 8.dp))
         }
     }
 }

@@ -1,6 +1,26 @@
 package io.github.skvallerapp.skvaller
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +44,8 @@ import androidx.compose.ui.unit.IntOffset
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,24 +89,39 @@ import uniffi.skvaller_ffi.Skvaller
 
 private class Day(val date: LocalDate, val articles: List<ArticleRow>)
 
-/** The rows a list has shown in its filter, kept while the list is on the back stack. */
+/** The rows a list has shown, and those its search has, kept while the list is on the back stack. */
 class Kept : ViewModel() {
-    private var filter: Filter? = null
+    val list = Shown()
+    val search = Shown()
+}
+
+/** The rows shown of one list or search. */
+class Shown {
+    private var of: Any? = null
 
     /** Read off the main thread by the loader, so a concurrent set. */
     private val ids: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
-    /** The rows shown in [filter]: none yet when the filter changed. */
-    fun ids(filter: Filter): MutableSet<String> {
-        if (this.filter != filter) {
-            this.filter = filter
+    /** The rows shown of [what]: none yet when it changed. */
+    fun of(what: Any): MutableSet<String> {
+        if (of != what) {
+            of = what
             ids.clear()
         }
         return ids
     }
 }
 
-private class Loaded(val days: List<Day>, val icons: Map<String, String?>) {
+/**
+ * The rows under day headers, and [kept], the set they go into once shown. [searched]:
+ * a search's results, not the list's rows.
+ */
+private class Loaded(
+    val days: List<Day>,
+    val icons: Map<String, String?>,
+    val kept: MutableSet<String>,
+    val searched: Boolean,
+) {
     val articles: List<ArticleRow> get() = days.flatMap { it.articles }
 }
 
@@ -99,9 +136,38 @@ fun ArticleListScreen(key: ListKey, push: (Any) -> Unit, back: () -> Unit) {
     val store = store
     val filter = store.filter
     val scope = rememberCoroutineScope()
-    val shown = viewModel<Kept>().ids(filter)
-    val loaded by load(key, filter) { s -> loadList(s, key, filter, shown) }
-    LaunchedEffect(loaded) { loaded?.getOrNull()?.articles?.forEach { shown.add(it.id) } }
+    // The search over the list, while its field is open, as the desktop's.
+    var searching by rememberSaveable(key) { mutableStateOf(false) }
+    var query by rememberSaveable(key) { mutableStateOf("") }
+    // Every feed rather than the list's.
+    var everywhere by rememberSaveable(key) { mutableStateOf(false) }
+    // Opened by its button, not come back to: the field takes the focus once.
+    var focusSearch by rememberSaveable(key) { mutableStateOf(false) }
+    val search = query.trim().takeIf { searching && it.isNotEmpty() }
+    val kept = viewModel<Kept>()
+    // Results are not the list's rows: closing the search, it shows as it would have.
+    val shown = kept.list.of(filter)
+    val found = kept.search.of(listOf(filter, search, everywhere))
+    val loaded by load(key, filter, search, everywhere) { s ->
+        if (search != null) {
+            val scope = if (everywhere) ListScope.All else key.scope
+            loaded(s, key, sticky(filter, found) { s.search(key.accountId, it, scope, search) }, found, searched = true)
+        } else {
+            loaded(s, key, sticky(filter, shown) { s.articles(key.accountId, it, key.scope) }, shown, searched = false)
+        }
+    }
+    LaunchedEffect(loaded) { loaded?.getOrNull()?.let { l -> l.articles.forEach { l.kept.add(it.id) } } }
+    // The list keeps its place under the search; each search starts at the top.
+    val listState = rememberLazyListState()
+    val searchState = rememberSaveable(search, everywhere, saver = LazyListState.Saver) { LazyListState() }
+
+    fun closeSearch() {
+        searching = false
+        query = ""
+        everywhere = false
+    }
+
+    BackHandler(searching) { closeSearch() }
     var refreshing by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
 
@@ -113,16 +179,37 @@ fun ArticleListScreen(key: ListKey, push: (Any) -> Unit, back: () -> Unit) {
 
     fun markAll() {
         val ids = unread.map { it.id }
-        // Unread empties of the rows it kept, as the desktop's does.
-        shown.clear()
+        // Unread empties of the rows it kept, as the desktop's does: those of the
+        // search, while searching.
+        loaded?.getOrNull()?.kept?.clear()
         act { it.markAllRead(key.accountId, ids) }
     }
 
     // Beside the account, the account's pane has the back button and the filters.
     val first = leftmost(ListDetailPaneScaffoldRole.Detail)
-    Column(Modifier.fillMaxSize().background(colors.list)) {
+    // Above the search's keyboard.
+    Column(Modifier.fillMaxSize().background(colors.list).imePadding()) {
         // All of them named in the filter and the language shown now, not as opened.
-        TopBar(if (key.scope is ListScope.All) allTitle(filter) else key.title, onBack = back.takeIf { first })
+        if (searching) {
+            SearchBar(
+                query,
+                onQuery = { query = it },
+                everywhere = everywhere.takeIf { key.scope !is ListScope.All },
+                onEverywhere = { everywhere = it },
+                onClose = ::closeSearch,
+                focus = focusSearch,
+                onFocused = { focusSearch = false },
+            )
+        } else {
+            TopBar(if (key.scope is ListScope.All) allTitle(filter) else key.title, onBack = back.takeIf { first }) {
+                IconButton(onClick = {
+                    searching = true
+                    focusSearch = true
+                }) {
+                    Icon(Icons.Search, contentDescription = I18n.t("list.search"), tint = colors.text2)
+                }
+            }
+        }
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = {
@@ -135,8 +222,12 @@ fun ArticleListScreen(key: ListKey, push: (Any) -> Unit, back: () -> Unit) {
             modifier = Modifier.weight(1f),
         ) {
             val list = loaded?.getOrNull()
-            LazyColumn(Modifier.fillMaxSize()) {
-                if (list != null && list.days.isEmpty()) item { Message(emptyText(filter)) }
+            // By what is shown, which lags the search a moment: the list's place is kept
+            // from being measured against results.
+            LazyColumn(Modifier.fillMaxSize(), state = if (list?.searched == true) searchState else listState) {
+                if (list != null && list.days.isEmpty()) {
+                    item { Message(if (list.searched) I18n.t("list.noMatches") else emptyText(filter)) }
+                }
                 loaded?.exceptionOrNull()?.let { item { Message(it.message.orEmpty(), colors.error) } }
                 for (day in list?.days.orEmpty()) {
                     stickyHeader(key = "day:${day.date}") { DayHeader(day.date) }
@@ -181,20 +272,104 @@ fun ArticleListScreen(key: ListKey, push: (Any) -> Unit, back: () -> Unit) {
     }
 }
 
-/** The list's articles in [filter], and those shown before that have left it since. */
-private fun loadList(s: Skvaller, key: ListKey, filter: Filter, shown: Set<String>): Loaded {
-    val rows = if (filter == Filter.ALL || shown.isEmpty()) {
-        s.articles(key.accountId, filter, key.scope)
+/** The [rows] in [filter], and those [shown] before that have left it since. */
+private fun sticky(filter: Filter, shown: Set<String>, rows: (Filter) -> List<ArticleRow>): List<ArticleRow> =
+    if (filter == Filter.ALL || shown.isEmpty()) {
+        rows(filter)
     } else {
-        s.articles(key.accountId, Filter.ALL, key.scope).filter {
-            it.id in shown || (if (filter == Filter.UNREAD) !it.read else it.starred)
-        }
+        rows(Filter.ALL).filter { it.id in shown || (if (filter == Filter.UNREAD) !it.read else it.starred) }
     }
+
+/** [rows] under day headers, with their feeds' icons, to go into [kept] once shown. */
+private fun loaded(s: Skvaller, key: ListKey, rows: List<ArticleRow>, kept: MutableSet<String>, searched: Boolean): Loaded {
     val icons = s.library(key.accountId, Filter.ALL).let { lib ->
         (lib.feeds + lib.folders.flatMap { it.feeds }).associate { it.id to it.icon }
     }
     val days = rows.groupBy { Dates.date(it.published) }.map { (date, articles) -> Day(date, articles) }
-    return Loaded(days, icons)
+    return Loaded(days, icons, kept, searched)
+}
+
+/**
+ * The search field in place of the title bar, focused when [focus], with All Feeds when
+ * [everywhere] is a choice, and closing it.
+ */
+@Composable
+private fun SearchBar(
+    query: String,
+    onQuery: (String) -> Unit,
+    everywhere: Boolean?,
+    onEverywhere: (Boolean) -> Unit,
+    onClose: () -> Unit,
+    focus: Boolean,
+    onFocused: () -> Unit,
+) {
+    val requester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(focus) {
+        if (focus) {
+            requester.requestFocus()
+            onFocused()
+        }
+    }
+    Row(
+        Modifier
+            .background(colors.sidebar)
+            .statusBarsPadding()
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .padding(start = 16.dp, end = 4.dp)
+            .semantics { isTraversalGroup = true },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SmallIcon(Icons.Search)
+        BasicTextField(
+            query,
+            onQuery,
+            Modifier
+                .weight(1f)
+                .padding(start = 10.dp)
+                .focusRequester(requester),
+            singleLine = true,
+            textStyle = LocalTextStyle.current.copy(color = colors.text, fontSize = 17.sp),
+            cursorBrush = SolidColor(colors.accent),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+            decorationBox = { field ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) Text(I18n.t("list.search"), color = colors.text3, fontSize = 17.sp)
+                    field()
+                }
+            },
+        )
+        if (everywhere != null) {
+            FilterChip(
+                selected = everywhere,
+                onClick = { onEverywhere(!everywhere) },
+                label = {
+                    Text(
+                        I18n.t("list.searchEverywhere"),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                // The field keeps room at a large font size.
+                modifier = Modifier.padding(start = 8.dp).widthIn(max = 140.dp),
+                // As the desktop's: a pressed button's background once chosen, no border.
+                shape = RoundedCornerShape(6.dp),
+                border = null,
+                colors = FilterChipDefaults.filterChipColors(
+                    labelColor = colors.text2,
+                    selectedContainerColor = colors.pressed,
+                    selectedLabelColor = colors.text,
+                ),
+            )
+        }
+        IconButton(onClick = onClose) {
+            Icon(Icons.Close, contentDescription = I18n.t("list.closeSearch"), tint = colors.text2)
+        }
+    }
 }
 
 @Composable

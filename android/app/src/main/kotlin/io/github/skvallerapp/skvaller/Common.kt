@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -54,7 +55,8 @@ fun <T> load(vararg keys: Any?, block: (Skvaller) -> T): State<Result<T>?> {
     val store = store
     val revision by store.revision.collectAsState()
     return produceState<Result<T>?>(null, revision, *keys) {
-        value = runCatching { withContext(Dispatchers.IO) { block(store.skvaller) } }
+        // A load cancelled by a newer one is dropped, not shown as failed.
+        value = withContext(Dispatchers.IO) { runCatching { block(store.skvaller) } }
     }
 }
 
@@ -77,7 +79,10 @@ fun emptyText(filter: Filter): String = when (filter) {
 fun TopBar(
     title: String,
     onBack: (() -> Unit)?,
-    /** The width each side holds, the back button's and the actions', so the title centers. */
+    /**
+     * The width each side holds, the back button's and the actions', so the title centers.
+     * More actions than fit widen their side.
+     */
     sides: Dp = 96.dp,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -107,7 +112,7 @@ fun TopBar(
             textAlign = TextAlign.Center,
             modifier = Modifier.weight(1f),
         )
-        Row(Modifier.width(sides), horizontalArrangement = Arrangement.End, content = actions)
+        Row(Modifier.widthIn(min = sides), horizontalArrangement = Arrangement.End, content = actions)
     }
 }
 

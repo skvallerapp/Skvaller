@@ -11,6 +11,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -205,6 +206,33 @@ object Icons {
     /** A picker's, as the desktop's. */
     val UpDown = lucide("chevrons-up-down", "m7 15 5 5 5-5", "m7 9 5-5 5 5")
     val Plus = lucide("plus", "M5 12h14", "M12 5v14")
+    val Search = lucide("search", "m21 21-4.34-4.34", "M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16z")
+    val Close = lucide("x", "M18 6 6 18", "m6 6 12 12")
+
+    /** Reader View, off. */
+    val SquareText = lucide(
+        "square-text",
+        "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+        "M7 8h8",
+        "M7 12h10",
+        "M7 16h6",
+        stroke = 2.25f,
+    )
+
+    /** Reader View, on: [SquareText] filled, its lines cut out, as `icons.rs` draws it. */
+    val SquareTextFilled = ImageVector.Builder("square-text-filled", 24.dp, 24.dp, 24f, 24f).apply {
+        addPath(
+            addPathNodes(
+                "M5 1.875h14a3.125 3.125 0 0 1 3.125 3.125v14a3.125 3.125 0 0 1-3.125 3.125H5" +
+                    "a3.125 3.125 0 0 1-3.125-3.125V5A3.125 3.125 0 0 1 5 1.875z" +
+                    "M7 6.875h8a1.125 1.125 0 0 1 0 2.25h-8a1.125 1.125 0 0 1 0-2.25z" +
+                    "M7 10.875h10a1.125 1.125 0 0 1 0 2.25h-10a1.125 1.125 0 0 1 0-2.25z" +
+                    "M7 14.875h6a1.125 1.125 0 0 1 0 2.25h-6a1.125 1.125 0 0 1 0-2.25z",
+            ),
+            pathFillType = PathFillType.EvenOdd,
+            fill = SolidColor(Color.Black),
+        )
+    }.build()
     val Open = lucide(
         "globe",
         "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0",

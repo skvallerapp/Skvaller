@@ -8,25 +8,43 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.ByteArrayInputStream
 import kotlinx.coroutines.Dispatchers
@@ -71,9 +89,48 @@ fun ReaderScreen(key: ArticleKey, back: () -> Unit) {
     }
 
     val shown = article?.getOrNull()
+    // Reader View: on as the feed says, until turned on or off here.
+    var chosen by rememberSaveable(key) { mutableStateOf<Boolean?>(null) }
+    // Turned on here: a page given up on is fetched again.
+    var asked by rememberSaveable(key) { mutableStateOf(false) }
+    var fullText by remember(key) { mutableStateOf<String?>(null) }
+    var loading by remember(key) { mutableStateOf(false) }
+    // Why it turned itself off, until the next try.
+    var failed by rememberSaveable(key) { mutableStateOf(false) }
+    // Just opened, the reader waits a moment for the text rather than show the feed's
+    // content and swap.
+    var holding by rememberSaveable(key) { mutableStateOf(true) }
+    LaunchedEffect(key) {
+        delay(READER_VIEW_HOLD)
+        holding = false
+    }
+    val readable = shown != null && shown.url.isNotEmpty()
+    val readerView = readable && (chosen ?: shown.readerView)
+    val stillOn by rememberUpdatedState(readerView)
+    // One load at a time, as the desktop's: turned off and on meanwhile, it shows what
+    // that load brings. Not this effect's own: turning it off doesn't drop the load.
+    LaunchedEffect(key, readerView) {
+        if (!readerView || fullText != null || loading) return@LaunchedEffect
+        loading = true
+        scope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching { store.skvaller.fullText(key.accountId, key.articleId, asked) }.getOrNull()
+            }
+            loading = false
+            when {
+                text != null -> fullText = text
+                // Turned off meanwhile: nothing to say.
+                stillOn -> {
+                    failed = true
+                    chosen = false
+                }
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize().background(colors.list)) {
         // Beside the list, the list's pane has the back button.
-        TopBar("", onBack = back.takeIf { leftmost(ListDetailPaneScaffoldRole.Extra) }, sides = 144.dp) {
+        TopBar("", onBack = back.takeIf { leftmost(ListDetailPaneScaffoldRole.Extra) }, sides = 48.dp) {
             if (shown != null) {
                 IconButton(onClick = {
                     marking = false
@@ -92,14 +149,48 @@ fun ReaderScreen(key: ArticleKey, back: () -> Unit) {
                         tint = if (shown.starred) colors.star else colors.text2,
                     )
                 }
+                IconToggleButton(
+                    checked = readerView,
+                    onCheckedChange = { on ->
+                        failed = false
+                        if (on) asked = true
+                        chosen = on
+                    },
+                    enabled = readable,
+                ) {
+                    ReaderViewIcon(readerView, readerView && loading)
+                }
                 IconButton(onClick = { openLink(context, shown.url) }) {
                     Icon(Icons.Open, contentDescription = I18n.t("reader.openInBrowser"), tint = colors.text2)
                 }
             }
         }
+        // Always there, empty until it fails: a screen reader announces a live region
+        // that changes, not one that appears.
+        Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
+            if (failed) {
+                Text(
+                    I18n.t("reader.unavailable"),
+                    color = colors.text3,
+                    fontSize = 13.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(colors.sidebar)
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                )
+            }
+        }
         when {
             article?.exceptionOrNull() != null -> Message(article?.exceptionOrNull()?.message.orEmpty(), colors.error)
-            shown != null -> ArticleWebView(shown, store.skvaller, Modifier.weight(1f).navigationBarsPadding())
+            shown != null -> {
+                val text = fullText.takeIf { readerView }
+                // Only for Reader View as the feed has it: turned on here, the article stays.
+                if (text == null && readerView && holding && chosen == null) {
+                    Spacer(Modifier.weight(1f))
+                } else {
+                    ArticleWebView(shown, text ?: shown.html, store.skvaller, Modifier.weight(1f).navigationBarsPadding())
+                }
+            }
             article?.getOrNull() == null && article != null -> Message(I18n.t("reader.empty"))
         }
     }
@@ -107,6 +198,27 @@ fun ReaderScreen(key: ArticleKey, back: () -> Unit) {
 
 /** How long an article is open before it is marked read, with [MarkReadOn.DELAY], as on the desktop. */
 private const val MARK_READ_DELAY = 2000L
+
+/** How long a just opened article waits for its Reader View before showing the feed's content, as on the desktop. */
+private const val READER_VIEW_HOLD = 400L
+
+/** Reader View's button: filled while on, outlined while off, pulsing while it loads. */
+@Composable
+private fun ReaderViewIcon(on: Boolean, loading: Boolean) {
+    val pulse = if (loading) {
+        rememberInfiniteTransition(label = "loading").animateFloat(
+            1f, 0.35f, infiniteRepeatable(tween(1000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse",
+        )
+    } else {
+        null
+    }
+    Icon(
+        if (on) Icons.SquareTextFilled else Icons.SquareText,
+        contentDescription = I18n.t("reader.readerView"),
+        tint = if (on) colors.iconOn else colors.text2,
+        modifier = Modifier.graphicsLayer { alpha = pulse?.value ?: 1f },
+    )
+}
 
 /** Opens [url] in a Custom Tab, over the app. */
 private fun openLink(context: Context, url: String) {
@@ -118,7 +230,7 @@ private fun openLink(context: Context, url: String) {
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun ArticleWebView(article: ArticleView, skvaller: Skvaller, modifier: Modifier) {
+private fun ArticleWebView(article: ArticleView, body: String, skvaller: Skvaller, modifier: Modifier) {
     val context = LocalContext.current
     val background = colors.list.toArgb()
     // System as it is now: the WebView's own idea of it follows the activity's theme, a dark one.
@@ -135,7 +247,7 @@ private fun ArticleWebView(article: ArticleView, skvaller: Skvaller, modifier: M
     )
     // The dates follow the settings too: Dates is state.
     val date = Dates.full(article.published)
-    val document = remember(article.id, article.html, look, date) { document(context, article, look, date) }
+    val document = remember(article.id, body, look, date) { document(context, article, body, look, date) }
     AndroidView(
         modifier = modifier,
         factory = {
@@ -198,9 +310,9 @@ private data class Look(val theme: String, val headline: Font, val article: Font
 
 /**
  * The reader's document, as the desktop's `article::document` makes it, sized for a phone,
- * with [date] in its header.
+ * with [date] in its header and [body], the feed's content or Reader View's, made safe.
  */
-private fun document(context: Context, article: ArticleView, look: Look, date: String): String {
+private fun document(context: Context, article: ArticleView, body: String, look: Look, date: String): String {
     val css = frameCss ?: context.assets.open("frame.css").bufferedReader().use { it.readText() }.also { frameCss = it }
     val author = article.author.trim()
     val byline = listOfNotNull(
@@ -216,7 +328,7 @@ private fun document(context: Context, article: ArticleView, look: Look, date: S
         "h1 { font-size: calc(26px * var(--article-scale)); }</style></head>" +
         "<body><article><header><div class=\"date\">${escape(date)}</div>" +
         "<h1><a href=\"${escape(article.url)}\">${escape(article.title)}</a></h1>" +
-        "<div class=\"source\">$byline</div></header>${article.html}</article></body></html>"
+        "<div class=\"source\">$byline</div></header>$body</article></body></html>"
 }
 
 private fun escape(text: String): String = text

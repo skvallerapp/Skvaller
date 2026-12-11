@@ -50,6 +50,7 @@ data object AddAccountKey
 data object SettingsKey
 data class AccountKey(val accountId: String)
 data class AccountSettingsKey(val accountId: String)
+data class ReaderViewKey(val accountId: String)
 data class ListKey(val accountId: String, val scope: ListScope, val title: String)
 data class ArticleKey(val accountId: String, val articleId: String)
 
@@ -70,6 +71,7 @@ private fun encode(key: Any): String = when (key) {
     SettingsKey -> listOf("settings")
     is AccountKey -> listOf("account", key.accountId)
     is AccountSettingsKey -> listOf("accountSettings", key.accountId)
+    is ReaderViewKey -> listOf("readerView", key.accountId)
     is ListKey -> {
         val (kind, id) = when (val scope = key.scope) {
             ListScope.All -> "all" to ""
@@ -90,6 +92,7 @@ private fun decode(saved: String): Any? {
         "settings" -> SettingsKey
         "account" -> AccountKey(f[1])
         "accountSettings" -> AccountSettingsKey(f[1])
+        "readerView" -> ReaderViewKey(f[1])
         "list" -> ListKey(
             f[1],
             when (f[2]) {
@@ -228,9 +231,10 @@ private fun App() {
                             }
                             if (at > 0) while (backStack.size > at) backStack.removeAt(backStack.lastIndex)
                         })
-                        is AccountSettingsKey -> AccountSettingsScreen(key.accountId, back, onRemoved = {
+                        is AccountSettingsKey -> AccountSettingsScreen(key.accountId, push, back, onRemoved = {
                             while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
                         })
+                        is ReaderViewKey -> ReaderViewSettingsScreen(key.accountId, back)
                         is ListKey -> ArticleListScreen(key, push, back)
                         is ArticleKey -> ReaderScreen(key, back)
                         else -> error("No screen for $key")
