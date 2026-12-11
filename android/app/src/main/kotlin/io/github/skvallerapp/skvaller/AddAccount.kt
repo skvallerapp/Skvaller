@@ -49,6 +49,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uniffi.skvaller_ffi.AccountRow
 import uniffi.skvaller_ffi.SkvallerException
 import uniffi.skvaller_ffi.serverUrl
 
@@ -80,6 +81,21 @@ private enum class Service(val detail: String, val server: String? = null) {
     /** What the service calls the password, as in the `signIn.*` messages. */
     val passwordField: String
         get() = if (this == TheOldReader || this == Miniflux) "password" else "apiPassword"
+
+    companion object {
+        /** The service an account's saved API address belongs to, to sign in to it again. */
+        fun forServer(server: String): Service {
+            val rest = server.substringAfter("://")
+            val host = rest.substringBefore('/')
+            val path = rest.substringAfter('/', "")
+            return when {
+                host == "theoldreader.com" -> TheOldReader
+                // skvaller-app's FRESHRSS_API, which `serverUrl` adds.
+                path.trimEnd('/').endsWith("api/greader.php") -> FreshRss
+                else -> Other
+            }
+        }
+    }
 }
 
 private val HOSTED = listOf(Service.TheOldReader)
@@ -160,16 +176,37 @@ private fun ServiceRow(logo: ImageVector, title: String, detail: String, onClick
     }
 }
 
-/** The sign-in form of [service]; [back] returns to the list. */
+/**
+ * The form to sign in again to [account], whose server rejected its token, filled in
+ * but for the password, as the desktop's main window shows in its place. [back] leaves.
+ */
 @Composable
-private fun SignIn(service: Service, back: () -> Unit, onAdded: (String) -> Unit) {
+fun SignInAgain(account: AccountRow, back: () -> Unit) {
+    SignIn(
+        Service.forServer(account.server.orEmpty()),
+        back = back,
+        onAdded = {},
+        again = account,
+        initialError = I18n.t("app.signInAgain", "account" to account.name),
+    )
+}
+
+/** The sign-in form of [service], filled in from [again] to sign in to it again. */
+@Composable
+private fun SignIn(
+    service: Service,
+    back: () -> Unit,
+    onAdded: (String) -> Unit,
+    again: AccountRow? = null,
+    initialError: String? = null,
+) {
     val store = store
     val scope = rememberCoroutineScope()
-    var server by rememberSaveable { mutableStateOf("") }
-    var username by rememberSaveable { mutableStateOf("") }
+    var server by rememberSaveable { mutableStateOf(again?.server.orEmpty()) }
+    var username by rememberSaveable { mutableStateOf(again?.username.orEmpty()) }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf(initialError) }
     val ready = !busy && (service.server != null || server.isNotBlank()) && username.isNotBlank() && password.isNotEmpty()
 
     fun submit() {
@@ -192,7 +229,7 @@ private fun SignIn(service: Service, back: () -> Unit, onAdded: (String) -> Unit
     // account the sign-in adds would never open.
     BackHandler { if (!busy) back() }
     Column(Modifier.fillMaxSize().background(colors.list)) {
-        TopBar(I18n.t("addAccount.title"), onBack = { if (!busy) back() })
+        TopBar(I18n.t(if (again == null) "addAccount.title" else "signIn.submit"), onBack = { if (!busy) back() })
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).imePadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -200,7 +237,7 @@ private fun SignIn(service: Service, back: () -> Unit, onAdded: (String) -> Unit
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(logo(service), contentDescription = null, tint = colors.text, modifier = Modifier.size(28.dp))
                 Text(
-                    service.title,
+                    again?.name ?: service.title,
                     color = colors.text,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.ExtraBold,

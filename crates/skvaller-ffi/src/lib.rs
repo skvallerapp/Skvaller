@@ -76,6 +76,9 @@ pub struct AccountRow {
     pub name: String,
     /// Feeds fetched on this device, rather than a sync service.
     pub local: bool,
+    /// A sync account's API address and user name, to sign in to it again.
+    pub server: Option<String>,
+    pub username: Option<String>,
     pub unread: i64,
     pub syncing: bool,
     /// When the last sync finished, in Unix milliseconds.
@@ -431,9 +434,15 @@ impl Skvaller {
             .into_iter()
             .map(|account| {
                 let status = self.app.status(&account.id).unwrap_or_default();
+                let (server, username) = match account.kind {
+                    AccountKind::Greader { server, username } => (Some(server), Some(username)),
+                    AccountKind::Local => (None, None),
+                };
                 AccountRow {
                     unread: self.app.unread_total(&account.id).unwrap_or(0),
-                    local: account.kind == AccountKind::Local,
+                    local: server.is_none(),
+                    server,
+                    username,
                     id: account.id,
                     name: account.description,
                     syncing: status.syncing,

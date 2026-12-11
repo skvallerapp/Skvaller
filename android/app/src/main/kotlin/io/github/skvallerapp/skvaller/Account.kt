@@ -81,6 +81,13 @@ fun AccountScreen(accountId: String, push: (Any) -> Unit, back: () -> Unit, onUn
 
     fun open(scope: ListScope, title: String) = push(ListKey(accountId, scope, title))
 
+    // Its server rejected the token: the form to sign in again in its place, as on the
+    // desktop. Signing in clears the rejection, and the account shows again.
+    account?.getOrNull()?.takeIf { it.unauthorized && it.server != null }?.let {
+        SignInAgain(it, back = back)
+        return
+    }
+
     Column(Modifier.fillMaxSize().background(colors.sidebar)) {
         TopBar(account?.getOrNull()?.name.orEmpty(), onBack = back) {
             if (local) {
