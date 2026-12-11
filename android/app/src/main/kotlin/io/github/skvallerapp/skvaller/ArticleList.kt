@@ -2,6 +2,12 @@ package io.github.skvallerapp.skvaller
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import uniffi.skvaller_ffi.ThumbnailSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -236,6 +242,7 @@ fun ArticleListScreen(key: ListKey, push: (Any) -> Unit, back: () -> Unit) {
                             key.accountId,
                             article,
                             icon = list?.icons?.get(article.feedId),
+                            thumbnails = store.settings?.thumbnailSize ?: ThumbnailSize.MEDIUM,
                             onOpen = { push(ArticleKey(key.accountId, article.id)) },
                             onToggleRead = { act { it.setRead(key.accountId, listOf(article.id), !article.read) } },
                             onToggleStar = { act { it.setStarred(key.accountId, listOf(article.id), !article.starred) } },
@@ -392,6 +399,7 @@ private fun ArticleItem(
     accountId: String,
     article: ArticleRow,
     icon: String?,
+    thumbnails: ThumbnailSize,
     onOpen: () -> Unit,
     onToggleRead: () -> Unit,
     onToggleStar: () -> Unit,
@@ -417,7 +425,9 @@ private fun ArticleItem(
             }
         },
     ) {
-        Column(
+        // A thumbnail beside the text, or a Large one under the headline, as the desktop's.
+        val shows = article.thumbnail && thumbnails != ThumbnailSize.NONE
+        Row(
             Modifier
                 .fillMaxWidth()
                 .background(colors.list)
@@ -436,35 +446,43 @@ private fun ArticleItem(
                     )
                 }
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                store.icon(icon)?.let {
-                    Image(it, contentDescription = null, modifier = Modifier.padding(end = 6.dp).size(14.dp))
+            if (shows && thumbnails != ThumbnailSize.LARGE) {
+                val side = if (thumbnails == ThumbnailSize.SMALL) 40.dp else 64.dp
+                Thumbnail(accountId, article.id, Modifier.padding(top = 2.dp, end = 12.dp).size(side))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    store.icon(icon)?.let {
+                        Image(it, contentDescription = null, modifier = Modifier.padding(end = 6.dp).size(14.dp))
+                    }
+                    Text(
+                        article.feedTitle,
+                        color = colors.text3,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (article.starred) {
+                        Icon(Icons.StarFilled, contentDescription = null, tint = colors.star, modifier = Modifier.padding(end = 4.dp).size(14.dp))
+                    }
+                    Text(Dates.time(article.published), color = colors.text3, fontSize = 13.sp)
                 }
                 Text(
-                    article.feedTitle,
-                    color = colors.text3,
-                    fontSize = 13.sp,
-                    maxLines = 1,
+                    article.title,
+                    color = if (article.read) colors.textRead else colors.text,
+                    fontSize = 17.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = if (article.read) FontWeight.Normal else FontWeight.SemiBold,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
                 )
-                if (article.starred) {
-                    Icon(Icons.StarFilled, contentDescription = null, tint = colors.star, modifier = Modifier.padding(end = 4.dp).size(14.dp))
+                if (shows && thumbnails == ThumbnailSize.LARGE) {
+                    Thumbnail(accountId, article.id, Modifier.padding(vertical = 6.dp).fillMaxWidth().aspectRatio(16f / 9f))
                 }
-                Text(Dates.time(article.published), color = colors.text3, fontSize = 13.sp)
+                Preview(accountId, article.id)
             }
-            Text(
-                article.title,
-                color = if (article.read) colors.textRead else colors.text,
-                fontSize = 17.sp,
-                lineHeight = 22.sp,
-                fontWeight = if (article.read) FontWeight.Normal else FontWeight.SemiBold,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Preview(accountId, article.id)
         }
     }
 }
@@ -516,6 +534,27 @@ private fun SwipeRow(
 
 /** How far a row slides before letting go acts. */
 private val THRESHOLD = 88.dp
+
+/**
+ * The article's thumbnail, filling [modifier]'s box from the middle, loaded as the row
+ * comes into view. The box holds its place while it loads.
+ */
+@Composable
+private fun Thumbnail(accountId: String, articleId: String, modifier: Modifier) {
+    val store = store
+    val shape = RoundedCornerShape(6.dp)
+    // Decoded for the box's size in pixels.
+    BoxWithConstraints(modifier.clip(shape).border(1.dp, colors.separator, shape)) {
+        val (width, height) = constraints.maxWidth to constraints.maxHeight
+        var bitmap by remember(accountId, articleId, width, height) {
+            mutableStateOf(store.cachedThumbnail(accountId, articleId, width, height))
+        }
+        LaunchedEffect(accountId, articleId, width, height) {
+            if (bitmap == null) bitmap = withContext(Dispatchers.IO) { store.thumbnail(accountId, articleId, width, height) }
+        }
+        bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
+    }
+}
 
 /** The start of the article's text, loaded as the row comes into view. */
 @Composable

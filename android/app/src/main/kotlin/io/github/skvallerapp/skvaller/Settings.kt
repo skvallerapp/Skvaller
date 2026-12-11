@@ -1,7 +1,10 @@
 package io.github.skvallerapp.skvaller
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -31,12 +34,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -45,16 +57,19 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import uniffi.skvaller_ffi.AccountChange
+import uniffi.skvaller_ffi.Imported
+import uniffi.skvaller_ffi.maxOpmlBytes
 import uniffi.skvaller_ffi.Clock
 import uniffi.skvaller_ffi.DateFormat
 import uniffi.skvaller_ffi.Filter
 import uniffi.skvaller_ffi.MarkReadOn
 import uniffi.skvaller_ffi.SyncSchedule
 import uniffi.skvaller_ffi.Theme
+import uniffi.skvaller_ffi.ThumbnailSize
 
 /**
  * The settings shared by all accounts, those the desktop's that a phone has use for:
- * the language, dates and times, the theme, marking as read and the fonts.
+ * the language, dates and times, the theme, thumbnails, marking as read and the fonts.
  */
 @Composable
 fun SettingsScreen(back: () -> Unit) {
@@ -93,6 +108,14 @@ fun SettingsScreen(back: () -> Unit) {
                     settings.theme,
                     name = { I18n.t("settings.themes.${it.name.lowercase()}") },
                 ) { store.save(settings.copy(theme = it)) }
+            }
+            Section(I18n.t("settings.articleList"), note = I18n.t("settings.thumbnailsNote")) {
+                ChoiceRow(
+                    I18n.t("settings.thumbnails"),
+                    listOf(ThumbnailSize.NONE, ThumbnailSize.SMALL, ThumbnailSize.MEDIUM, ThumbnailSize.LARGE),
+                    settings.thumbnailSize,
+                    name = { I18n.t("settings.thumbnailSizes.${it.name.lowercase()}") },
+                ) { store.save(settings.copy(thumbnailSize = it)) }
             }
             Section(I18n.t("settings.markingRead")) {
                 ChoiceRow(
@@ -164,6 +187,47 @@ fun AccountSettingsScreen(accountId: String, push: (Any) -> Unit, back: () -> Un
     val latestSave by rememberUpdatedState(::saveName)
     DisposableEffect(accountId) { onDispose { latestSave() } }
 
+    // What the last OPML import or export did, and whether that was a failure.
+    var note by remember(accountId) { mutableStateOf<Pair<String, Boolean>?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            // No stream: the file's app failed to give it, and there is nothing to say.
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val limit = maxOpmlBytes().toInt() + 1
+                    // One byte past the limit tells a file that is too large, without reading it all.
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { readAtMost(it, limit) }
+                    bytes?.let { importNote(store.skvaller.importOpml(accountId, it)) }
+                }.fold({ it?.let { text -> text to false } }, { I18n.sentence(it.message.orEmpty()) to true })
+            }?.let { note = it }
+        }
+    }
+    // The subscriptions are read again for the file chosen: kept from before, they would
+    // be lost with the screen, as the app may be while the file is chosen.
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/x-opml")) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val xml = store.skvaller.exportOpml(accountId).xml
+                    context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(xml.toByteArray()) }
+                }.fold({ it?.let { I18n.t("settings.exported") to false } }, { I18n.sentence(it.message.orEmpty()) to true })
+            }?.let { note = it }
+        }
+    }
+
+    fun export() {
+        scope.launch {
+            withContext(Dispatchers.IO) { runCatching { store.skvaller.exportOpml(accountId) } }.fold(
+                { exporter.launch(it.name) },
+                { note = I18n.sentence(it.message.orEmpty()) to true },
+            )
+        }
+    }
+
     Column(Modifier.fillMaxSize().background(colors.list)) {
         TopBar(account?.name.orEmpty(), onBack = back)
         loaded?.exceptionOrNull()?.let { Message(it.message.orEmpty(), colors.error) }
@@ -207,6 +271,25 @@ fun AccountSettingsScreen(accountId: String, push: (Any) -> Unit, back: () -> Un
                 if (account.server == null) {
                     ChoiceRow(I18n.t("settings.keepUnread"), KEEP_UNREAD, account.keepUnreadDays, ::period) {
                         update(AccountChange(keepUnreadDays = it))
+                    }
+                }
+            }
+            Section(I18n.t("settings.subscriptions")) {
+                // A sync service keeps its own subscriptions.
+                if (account.server == null) {
+                    ButtonRow(I18n.t("settings.importOpml")) { importer.launch(arrayOf("*/*")) }
+                }
+                ButtonRow(I18n.t("settings.exportOpml"), ::export)
+                // Always there, empty until there is a note: a screen reader announces a
+                // live region that changes, not one that appears.
+                Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
+                    note?.let { (text, failed) ->
+                        Text(
+                            text,
+                            color = if (failed) colors.error else colors.text3,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(16.dp, 4.dp),
+                        )
                     }
                 }
             }
@@ -296,6 +379,44 @@ private fun RemoveDialog(name: String, local: Boolean, onDismiss: () -> Unit, on
         text = { Text(I18n.t(if (local) "settings.removeLocal" else "settings.removeSync")) },
         confirmButton = { TextButton(onClick = onRemove) { Text(I18n.t("settings.remove"), color = colors.error) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(I18n.t("common.cancel")) } },
+    )
+}
+
+/** What an OPML import did, as the desktop says it. */
+private fun importNote(report: Imported): String = when {
+    report.added == 0uL -> I18n.t("settings.importedNone")
+    report.skipped == 0uL -> I18n.count("settings.imported", report.added.toLong())
+    else -> I18n.t(
+        "common.twoSentences",
+        "first" to I18n.count("settings.imported", report.added.toLong()),
+        "second" to I18n.count("settings.importSkipped", report.skipped.toLong()),
+    )
+}
+
+/** At most [limit] bytes of [input]. */
+private fun readAtMost(input: InputStream, limit: Int): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(64 * 1024)
+    while (out.size() < limit) {
+        val n = input.read(buffer, 0, minOf(buffer.size, limit - out.size()))
+        if (n < 0) break
+        out.write(buffer, 0, n)
+    }
+    return out.toByteArray()
+}
+
+/** A row that does something, in the accent color. */
+@Composable
+private fun ButtonRow(label: String, onClick: () -> Unit) {
+    Text(
+        label,
+        color = colors.accent,
+        fontSize = 16.sp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
     )
 }
 

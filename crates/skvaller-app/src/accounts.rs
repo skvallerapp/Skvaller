@@ -16,7 +16,7 @@ use crate::config::{Account, AccountKind, Config};
 use crate::error::{Error, Result, io, task_failed};
 
 /// The largest OPML file read: far more than any real subscription list.
-const MAX_OPML_BYTES: u64 = 10 * 1024 * 1024;
+pub const MAX_OPML_BYTES: u64 = 10 * 1024 * 1024;
 
 impl App {
     /// Signs in to a Google Reader API server, saves the token in the keychain, and
@@ -273,7 +273,8 @@ impl App {
     /// [`Error::Io`] for a file that can't be read; [`Error::TooLarge`] for one that is
     /// too large; and [`Error::Core`] for one that isn't OPML.
     pub fn import_opml(self: &Arc<Self>, account_id: &str, path: &Path) -> Result<ImportReport> {
-        let rt = self.local(account_id)?;
+        // A sync account is refused before its file is read.
+        self.local(account_id)?;
         // One byte past the limit tells a file that is too large, without reading it all.
         let mut file = Vec::new();
         let read = std::fs::File::open(path)
@@ -282,7 +283,24 @@ impl App {
         if read as u64 > MAX_OPML_BYTES {
             return Err(Error::TooLarge);
         }
-        let report = import_opml(&rt.db, &file)?;
+        self.import_opml_bytes(account_id, &file)
+    }
+
+    /// As [`App::import_opml`], from the file's bytes, as a phone hands them over.
+    ///
+    /// # Errors
+    ///
+    /// As [`App::import_opml`], but for reading the file.
+    pub fn import_opml_bytes(
+        self: &Arc<Self>,
+        account_id: &str,
+        opml: &[u8],
+    ) -> Result<ImportReport> {
+        let rt = self.local(account_id)?;
+        if opml.len() as u64 > MAX_OPML_BYTES {
+            return Err(Error::TooLarge);
+        }
+        let report = import_opml(&rt.db, opml)?;
         self.feeds_changed(&rt);
         if report.added > 0 {
             self.sync_soon(rt);

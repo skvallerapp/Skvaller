@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use skvaller_app::{
     AccountChange, AccountKind, App, Clock, DateFormat, Dirs, Font, FontSize, MarkReadOn,
-    SyncSchedule, Theme,
+    SyncSchedule, Theme, ThumbnailSize,
 };
 use skvaller_core::{ArticleSummary, Scope, Selection, View};
 use tokio::sync::broadcast::error::RecvError;
@@ -101,6 +101,16 @@ pub struct AppSettings {
     pub date_format: DateFormat,
     /// The UI's language, as a BCP 47 tag such as `sv`; `None` follows the system.
     pub language: Option<String>,
+    /// How large the list shows thumbnails; `None` stops fetching them.
+    pub thumbnail_size: ThumbnailSize,
+}
+
+#[uniffi::remote(Enum)]
+pub enum ThumbnailSize {
+    None,
+    Small,
+    Medium,
+    Large,
 }
 
 #[uniffi::remote(Enum)]
@@ -285,6 +295,8 @@ pub struct ArticleRow {
     pub published: i64,
     pub read: bool,
     pub starred: bool,
+    /// A thumbnail is cached: [`Skvaller::thumbnail`] has it.
+    pub thumbnail: bool,
 }
 
 /// An article opened in the reader.
@@ -305,6 +317,30 @@ pub struct ArticleView {
     /// The body, made safe by `ready_article`: no scripts, absolute https URLs. Still to be
     /// shown with scripts off and every request loaded through [`Skvaller::fetch`].
     pub html: String,
+}
+
+/// What importing an OPML file did.
+#[derive(Debug, uniffi::Record)]
+pub struct Imported {
+    pub added: u64,
+    /// Feeds subscribed to already, or with an address that isn't http(s).
+    pub skipped: u64,
+}
+
+/// An account's subscriptions as OPML.
+#[derive(Debug, uniffi::Record)]
+pub struct Exported {
+    pub xml: String,
+    /// A file name to suggest for it.
+    pub name: String,
+}
+
+/// The largest OPML file [`Skvaller::import_opml`] takes: read no more than one byte
+/// past it, so a larger one is told apart without reading it all.
+#[uniffi::export]
+#[must_use]
+pub fn max_opml_bytes() -> u64 {
+    skvaller_app::MAX_OPML_BYTES
 }
 
 /// A response for the reader's document.
@@ -550,6 +586,39 @@ impl Skvaller {
         Ok(html.map(|html| skvaller_core::ready_article(&html, &a.url)))
     }
 
+    /// The article's cached thumbnail, a JPEG, if it has one.
+    ///
+    /// # Errors
+    ///
+    /// As `App::thumbnail`.
+    pub fn thumbnail(&self, account_id: &str, article_id: &str) -> Result<Option<Vec<u8>>> {
+        Ok(self.app.thumbnail(account_id, article_id)?)
+    }
+
+    /// Adds the feeds of an OPML file, its bytes, to the local account, then syncs it.
+    ///
+    /// # Errors
+    ///
+    /// As `App::import_opml_bytes`.
+    #[expect(clippy::needless_pass_by_value, reason = "UniFFI passes bytes owned")]
+    pub fn import_opml(&self, account_id: &str, opml: Vec<u8>) -> Result<Imported> {
+        let report = self.app.import_opml_bytes(account_id, &opml)?;
+        Ok(Imported {
+            added: report.added as u64,
+            skipped: report.skipped as u64,
+        })
+    }
+
+    /// The account's subscriptions as OPML.
+    ///
+    /// # Errors
+    ///
+    /// As `App::export_opml`.
+    pub fn export_opml(&self, account_id: &str) -> Result<Exported> {
+        let (xml, name) = self.app.export_opml(account_id)?;
+        Ok(Exported { xml, name })
+    }
+
     /// Opens the feed's articles in Reader View from now on, or stops.
     ///
     /// # Errors
@@ -632,6 +701,7 @@ impl Skvaller {
             clock: s.clock,
             date_format: s.date_format,
             language: s.language,
+            thumbnail_size: s.thumbnail_size,
         }
     }
 
@@ -652,6 +722,7 @@ impl Skvaller {
             s.clock = settings.clock;
             s.date_format = settings.date_format;
             s.language = settings.language;
+            s.thumbnail_size = settings.thumbnail_size;
         })?)
     }
 
@@ -819,6 +890,7 @@ impl Skvaller {
                 published: a.published,
                 read: a.read,
                 starred: a.starred,
+                thumbnail: a.thumbnail,
             })
             .collect())
     }

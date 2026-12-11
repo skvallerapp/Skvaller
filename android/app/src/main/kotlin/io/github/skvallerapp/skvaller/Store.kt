@@ -108,6 +108,35 @@ class Store(context: Context) {
 
     private val icons = LruCache<String, Icon>(500)
 
+    /** Article thumbnails by account and article, decoded, up to [THUMBNAIL_BYTES] of them. */
+    private val thumbnails = object : LruCache<String, ImageBitmap>(THUMBNAIL_BYTES) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+    }
+
+    /** The article's thumbnail, if it is decoded already. */
+    fun cachedThumbnail(accountId: String, articleId: String, width: Int, height: Int): ImageBitmap? =
+        thumbnails.get("$accountId/$articleId/${width}x$height")
+
+    /**
+     * The article's thumbnail for a box [width] by [height] pixels, read from the cache and
+     * decoded no larger than it needs to cover the box: call it off the main thread.
+     */
+    fun thumbnail(accountId: String, articleId: String, width: Int, height: Int): ImageBitmap? {
+        cachedThumbnail(accountId, articleId, width, height)?.let { return it }
+        val bitmap = runCatching {
+            val bytes = skvaller.thumbnail(accountId, articleId) ?: return null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            // Halved while a half still covers the box, as BitmapFactory samples.
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= width && bounds.outHeight / (sample * 2) >= height) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+        }.getOrNull() ?: return null
+        thumbnails.put("$accountId/$articleId/${width}x$height", bitmap)
+        return bitmap
+    }
+
     /** A feed's favicon from its `data:` URL, decoded once. */
     fun icon(dataUrl: String?): ImageBitmap? {
         if (dataUrl == null) return null
@@ -126,5 +155,7 @@ class Store(context: Context) {
         const val FILTER = "filter"
         /** Synthetic articles in a debug build's first launch, to test the list at 5,000. */
         const val SEED = 5000u
+        /** What the decoded thumbnails may take: a few screens of them. */
+        const val THUMBNAIL_BYTES = 32 * 1024 * 1024
     }
 }

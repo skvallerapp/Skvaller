@@ -15,6 +15,7 @@ mod gate;
 mod sync;
 mod thumbnails;
 
+pub use accounts::MAX_OPML_BYTES;
 #[doc(inline)]
 pub use app::{
     AccountChange, App, Change, Changed, Dirs, Library, Notice, import_local, seed_local,
