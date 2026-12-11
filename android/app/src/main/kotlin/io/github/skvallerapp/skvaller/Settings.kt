@@ -422,7 +422,7 @@ private fun ButtonRow(label: String, onClick: () -> Unit) {
 
 /** A group of rows under a heading, with [note] below it. */
 @Composable
-private fun Section(title: String, note: String? = null, content: @Composable ColumnScope.() -> Unit) {
+fun Section(title: String, note: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Text(
         title,
         color = colors.text3,

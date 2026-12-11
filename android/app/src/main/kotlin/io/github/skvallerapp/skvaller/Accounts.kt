@@ -2,30 +2,21 @@ package io.github.skvallerapp.skvaller
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -39,8 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -133,68 +122,6 @@ private fun AccountItem(account: AccountRow, onOpen: () -> Unit) {
         }
         Count(account.unread)
         SmallIcon(Icons.Chevron)
-    }
-}
-
-/** Sign in to a Google Reader API service, or add the account that fetches feeds itself. */
-@Composable
-fun AddAccountScreen(onBack: () -> Unit, onAdded: (String) -> Unit) {
-    val store = store
-    val scope = rememberCoroutineScope()
-    var server by remember { mutableStateOf("") }
-    var username by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    fun add(action: (uniffi.skvaller_ffi.Skvaller) -> String) {
-        scope.launch {
-            busy = true
-            error = null
-            runCatching { withContext(Dispatchers.IO) { action(store.skvaller) } }
-                .onSuccess { store.bump(); onAdded(it) }
-                .onFailure { error = it.message }
-            busy = false
-        }
-    }
-
-    Column(Modifier.fillMaxSize().background(colors.list)) {
-        TopBar(I18n.t("addAccount.title"), onBack = onBack)
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).imePadding().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(I18n.t("addAccount.intro"), color = colors.text2, fontSize = 15.sp)
-            OutlinedTextField(
-                server, { server = it }, Modifier.fillMaxWidth(),
-                label = { Text(I18n.t("signIn.server")) }, singleLine = true,
-                placeholder = { Text("https://rss.example.com") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            )
-            OutlinedTextField(
-                username, { username = it }, Modifier.fillMaxWidth(),
-                label = { Text(I18n.t("signIn.username")) }, singleLine = true,
-            )
-            OutlinedTextField(
-                password, { password = it }, Modifier.fillMaxWidth(),
-                label = { Text(I18n.t("signIn.password")) }, singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            )
-            Text(I18n.t("services.other.help"), color = colors.text3, fontSize = 13.sp)
-            error?.let { Text(it, color = colors.error, fontSize = 14.sp) }
-            Button(
-                onClick = { add { it.signIn(server, username, password) } },
-                enabled = !busy && server.isNotBlank() && username.isNotBlank() && password.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(I18n.t(if (busy) "signIn.signingIn" else "signIn.submit")) }
-            Text(I18n.t("signIn.tokenOnly"), color = colors.text3, fontSize = 13.sp)
-            Spacer(Modifier.height(16.dp))
-            Text(I18n.t("addAccount.withoutAccount"), color = colors.text3, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            OutlinedButton(onClick = { add { it.addLocalAccount() } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                Text("${I18n.t("addAccount.local")} · ${I18n.t("addAccount.localDetail")}")
-            }
-        }
     }
 }
 

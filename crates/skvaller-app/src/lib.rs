@@ -15,7 +15,7 @@ mod gate;
 mod sync;
 mod thumbnails;
 
-pub use accounts::MAX_OPML_BYTES;
+pub use accounts::{FRESHRSS_API, MAX_OPML_BYTES, server_url};
 #[doc(inline)]
 pub use app::{
     AccountChange, App, Change, Changed, Dirs, Library, Notice, import_local, seed_local,

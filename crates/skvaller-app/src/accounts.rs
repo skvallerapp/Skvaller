@@ -18,6 +18,28 @@ use crate::error::{Error, Result, io, task_failed};
 /// The largest OPML file read: far more than any real subscription list.
 pub const MAX_OPML_BYTES: u64 = 10 * 1024 * 1024;
 
+/// Where `FreshRSS` keeps its Google Reader API, under the server's address.
+pub const FRESHRSS_API: &str = "/api/greader.php";
+
+/// A server address as typed, with `https://` when it has no scheme and no `/` at the
+/// end. For `FreshRSS`, its API's: a server may take long to answer a sign-in anywhere
+/// else.
+#[must_use]
+pub fn server_url(typed: &str, freshrss: bool) -> String {
+    let typed = typed.trim();
+    let url = if typed.contains("://") {
+        typed.to_owned()
+    } else {
+        format!("https://{typed}")
+    };
+    let url = url.trim_end_matches('/');
+    if freshrss && !url.ends_with(FRESHRSS_API) {
+        format!("{url}{FRESHRSS_API}")
+    } else {
+        url.to_owned()
+    }
+}
+
 impl App {
     /// Signs in to a Google Reader API server, saves the token in the keychain, and
     /// makes the account the active one. Returns its ID. A new account is called `name`,
@@ -329,6 +351,21 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_typed_address_gets_a_scheme_and_loses_its_slash() {
+        use super::server_url;
+        assert_eq!(server_url(" rss.example.com/ ", false), "https://rss.example.com");
+        assert_eq!(server_url("http://10.0.0.2:8080", false), "http://10.0.0.2:8080");
+        assert_eq!(
+            server_url("http://10.0.0.2:8080/", true),
+            "http://10.0.0.2:8080/api/greader.php"
+        );
+        assert_eq!(
+            server_url("rss.example.com/api/greader.php", true),
+            "https://rss.example.com/api/greader.php"
+        );
+    }
+
     use super::*;
     use crate::app::db_path;
     use crate::app::tests::dirs;

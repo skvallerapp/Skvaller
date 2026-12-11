@@ -244,6 +244,14 @@ object Icons {
         "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4" +
             "a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
     )
+    /** The local account's, as the desktop's add-account list. */
+    val Laptop = lucide(
+        "laptop-minimal",
+        "M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45" +
+            "l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z",
+        "M20.054 15.987H3.946",
+        stroke = 1.75f,
+    )
     val Feed = lucide("rss", "M4 11a9 9 0 0 1 9 9", "M4 4a16 16 0 0 1 16 16", "M4 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0")
     val Settings = lucide(
         "settings",

@@ -41,6 +41,9 @@ pub enum SkvallerError {
     /// The server couldn't be reached.
     #[error("{0}")]
     Network(String),
+    /// The server took no user name and password, or no longer takes the token.
+    #[error("{0}")]
+    Unauthorized(String),
     /// Any other failure.
     #[error("{0}")]
     Failed(String),
@@ -54,6 +57,7 @@ impl From<skvaller_app::Error> for SkvallerError {
             skvaller_app::Error::Core(Core::NoFeed) => Self::NoFeed(text),
             skvaller_app::Error::Core(Core::BadUrl) => Self::BadUrl(text),
             skvaller_app::Error::Core(Core::Http(_)) => Self::Network(text),
+            skvaller_app::Error::Core(Core::Unauthorized) => Self::Unauthorized(text),
             _ => Self::Failed(text),
         }
     }
@@ -341,6 +345,13 @@ pub struct Exported {
 #[must_use]
 pub fn max_opml_bytes() -> u64 {
     skvaller_app::MAX_OPML_BYTES
+}
+
+/// A server address as typed, as `skvaller_app::server_url` completes it.
+#[uniffi::export]
+#[must_use]
+pub fn server_url(typed: &str, freshrss: bool) -> String {
+    skvaller_app::server_url(typed, freshrss)
 }
 
 /// A response for the reader's document.
@@ -761,16 +772,24 @@ impl Skvaller {
         Ok(self.app.update_account(account_id, &change)?)
     }
 
-    /// Signs in to a Google Reader API server and adds the account; returns its ID.
+    /// Signs in to a Google Reader API server and adds the account, called `name` or
+    /// else after its server; returns its ID.
     /// Blocks on the network. Only the token is kept, in the keystore.
     ///
     /// # Errors
     ///
     /// As `App::sign_in`: a wrong user name or password, a bad address, the network.
-    pub fn sign_in(&self, server: &str, username: &str, password: &str) -> Result<String> {
+    #[expect(clippy::needless_pass_by_value, reason = "UniFFI passes options owned")]
+    pub fn sign_in(
+        &self,
+        server: &str,
+        username: &str,
+        password: &str,
+        name: Option<String>,
+    ) -> Result<String> {
         Ok(self
             .runtime
-            .block_on(self.app.sign_in(server, username, password, None))?)
+            .block_on(self.app.sign_in(server, username, password, name.as_deref()))?)
     }
 
     /// Adds a local account, or makes the one there is active, and returns its ID.

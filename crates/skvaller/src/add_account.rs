@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use dioxus_native::prelude::*;
-use skvaller_app::{Account, AccountKind, App};
+use skvaller_app::{Account, AccountKind, App, FRESHRSS_API, server_url};
 
 use crate::chrome::{DragArea, FRAMELESS};
 use crate::i18n::{sentence, t, t_with};
@@ -91,26 +91,6 @@ impl Service {
         } else {
             Service::Other
         }
-    }
-}
-
-/// Where `FreshRSS` keeps its Google Reader API, under the server's address.
-const FRESHRSS_API: &str = "/api/greader.php";
-
-/// The address as typed, with `https://` when it has no scheme and no `/` at the end.
-/// For `FreshRSS`, its API's: a server may take long to answer a sign-in anywhere else.
-fn server_url(service: Service, typed: &str) -> String {
-    let typed = typed.trim();
-    let url = if typed.contains("://") {
-        typed.to_owned()
-    } else {
-        format!("https://{typed}")
-    };
-    let url = url.trim_end_matches('/');
-    if service == Service::FreshRss && !url.ends_with(FRESHRSS_API) {
-        format!("{url}{FRESHRSS_API}")
-    } else {
-        url.to_owned()
     }
 }
 
@@ -261,7 +241,7 @@ fn SignIn(
         let address = if let Some(address) = service.server() {
             address.to_owned()
         } else {
-            let address = server_url(service, &server.peek());
+            let address = server_url(&server.peek(), service == Service::FreshRss);
             server.set(address.clone());
             address
         };
@@ -453,26 +433,6 @@ mod tests {
         assert_eq!(
             Service::for_server("https://rss.example.com"),
             Service::Other
-        );
-    }
-
-    #[test]
-    fn a_typed_address_gets_a_scheme_and_loses_its_slash() {
-        assert_eq!(
-            server_url(Service::Other, " rss.example.com/ "),
-            "https://rss.example.com"
-        );
-        assert_eq!(
-            server_url(Service::Miniflux, "http://10.0.0.2:8080"),
-            "http://10.0.0.2:8080"
-        );
-        assert_eq!(
-            server_url(Service::FreshRss, "http://10.0.0.2:8080/"),
-            "http://10.0.0.2:8080/api/greader.php"
-        );
-        assert_eq!(
-            server_url(Service::FreshRss, "rss.example.com/api/greader.php"),
-            "https://rss.example.com/api/greader.php"
         );
     }
 }
