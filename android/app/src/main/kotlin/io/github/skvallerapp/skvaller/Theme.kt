@@ -15,8 +15,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathBuilder
-import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -158,61 +157,68 @@ private fun typography(family: FontFamily): Typography = with(Typography()) {
     )
 }
 
-/** Line icons on a 24 dp grid, drawn with a 2 dp stroke; [Icon] tints them. */
+/**
+ * The desktop's icons: Lucide's (lucide.dev, ISC license), as `icons.rs` and the desktop's
+ * toolbars have them, on Lucide's 24 dp grid with its 2 dp round stroke; [Icon] tints them.
+ * Circles are paths, as `icons.rs` writes them.
+ */
 object Icons {
-    private fun line(name: String, filled: Boolean = false, block: PathBuilder.() -> Unit) =
-        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).path(
-            fill = if (filled) SolidColor(Color.Black) else null,
-            stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round,
-            pathBuilder = block,
-        ).build()
+    private fun lucide(name: String, vararg paths: String, filled: Boolean = false, stroke: Float = 2f) =
+        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
+            for (d in paths) {
+                addPath(
+                    addPathNodes(d),
+                    fill = if (filled) SolidColor(Color.Black) else null,
+                    stroke = SolidColor(Color.Black),
+                    strokeLineWidth = stroke,
+                    strokeLineCap = StrokeCap.Round,
+                    strokeLineJoin = StrokeJoin.Round,
+                )
+            }
+        }.build()
 
-    private fun PathBuilder.star() {
-        moveTo(12f, 3.5f); lineTo(14.6f, 8.9f); lineTo(20.5f, 9.6f); lineTo(16.2f, 13.7f)
-        lineTo(17.3f, 19.6f); lineTo(12f, 16.7f); lineTo(6.7f, 19.6f); lineTo(7.8f, 13.7f)
-        lineTo(3.5f, 9.6f); lineTo(9.4f, 8.9f); close()
-    }
+    private const val STAR = "M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756" +
+        "a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56" +
+        "l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139" +
+        "a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755" +
+        "a2.122 2.122 0 0 0 1.597-1.16z"
 
-    private fun PathBuilder.circle(r: Float) {
-        moveTo(12f - r, 12f)
-        arcTo(r, r, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = 12f + r, y1 = 12f)
-        arcTo(r, r, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = 12f - r, y1 = 12f)
-        close()
-    }
+    /** The unread mark, as the desktop draws it: a circle, filled while unread. */
+    private const val MARK = "M4.5 12a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0 -15 0"
 
-    val Star = line("star") { star() }
-    val StarFilled = line("star-filled", filled = true) { star() }
-    val Dot = line("dot", filled = true) { circle(4f) }
-    val Circle = line("circle") { circle(5f) }
-    val All = line("all") {
-        moveTo(5f, 7f); lineTo(19f, 7f)
-        moveTo(5f, 12f); lineTo(19f, 12f)
-        moveTo(5f, 17f); lineTo(19f, 17f)
-    }
-    val Check = line("check") { moveTo(5f, 12.5f); lineTo(10f, 17.5f); lineTo(19f, 7f) }
-    val Back = line("back") { moveTo(15f, 5f); lineTo(8f, 12f); lineTo(15f, 19f) }
-    val Chevron = line("chevron") { moveTo(10f, 6f); lineTo(16f, 12f); lineTo(10f, 18f) }
-    val Settings = line("settings") {
-        moveTo(4f, 6f); lineTo(20f, 6f); moveTo(9f, 3.5f); lineTo(9f, 8.5f)
-        moveTo(4f, 12f); lineTo(20f, 12f); moveTo(15f, 9.5f); lineTo(15f, 14.5f)
-        moveTo(4f, 18f); lineTo(20f, 18f); moveTo(7f, 15.5f); lineTo(7f, 20.5f)
-    }
-    val Plus = line("plus") { moveTo(12f, 5f); lineTo(12f, 19f); moveTo(5f, 12f); lineTo(19f, 12f) }
-    val Open = line("open") {
-        moveTo(14f, 5f); lineTo(19f, 5f); lineTo(19f, 10f)
-        moveTo(19f, 5f); lineTo(11f, 13f)
-        moveTo(17f, 14f); lineTo(17f, 19f); lineTo(5f, 19f); lineTo(5f, 7f); lineTo(10f, 7f)
-    }
-    val Folder = line("folder") {
-        moveTo(3.5f, 7f); lineTo(3.5f, 18f); lineTo(20.5f, 18f); lineTo(20.5f, 8.5f)
-        lineTo(11.5f, 8.5f); lineTo(9.5f, 6f); lineTo(3.5f, 6f); close()
-    }
-    val Feed = line("feed") {
-        moveTo(6f, 18f); lineTo(6.01f, 18f)
-        moveTo(6f, 12f); arcTo(6f, 6f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 12f, y1 = 18f)
-        moveTo(6f, 6f); arcTo(12f, 12f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 18f, y1 = 18f)
-    }
+    val Star = lucide("star", STAR)
+    val StarFilled = lucide("star-filled", STAR, filled = true)
+    val Dot = lucide("unread", MARK, filled = true, stroke = 1.85f)
+    val Circle = lucide("read", MARK, stroke = 1.85f)
+    val All = lucide(
+        "layers",
+        "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9" +
+            "a1 1 0 0 0 0-1.83z",
+        "M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12",
+        "M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17",
+    )
+    val Check = lucide("circle-check", "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0", "m9 12 2 2 4-4")
+    val Back = lucide("chevron-left", "m15 18-6-6 6-6")
+    val Chevron = lucide("chevron-right", "m9 18 6-6-6-6")
+    val Plus = lucide("plus", "M5 12h14", "M12 5v14")
+    val Open = lucide(
+        "globe",
+        "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0",
+        "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20",
+        "M2 12h20",
+    )
+    val Folder = lucide(
+        "folder",
+        "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4" +
+            "a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
+    )
+    val Feed = lucide("rss", "M4 11a9 9 0 0 1 9 9", "M4 4a16 16 0 0 1 16 16", "M4 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0")
+    val Settings = lucide(
+        "settings",
+        "M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033" +
+            " 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915" +
+            " 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033" +
+            " 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915",
+        "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
+    )
 }
