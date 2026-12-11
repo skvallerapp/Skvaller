@@ -26,18 +26,36 @@ const PREVIEW_CHARS: usize = 240;
 /// The largest body the reader's document may load, as Blitz's cap on the desktop.
 const MAX_BODY: usize = 32 * 1024 * 1024;
 
-/// Why a call failed, worded for the user. Flat: Kotlin gets only the text, as the
-/// exception's message.
+/// Why a call failed, worded for the user. Flat: Kotlin gets the kind and the text, as
+/// the exception's message. The kinds are those a screen words in its own way, as the
+/// desktop's add-feed form does.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 #[uniffi(flat_error)]
 pub enum SkvallerError {
+    /// The address has no feed, and no link to one.
+    #[error("{0}")]
+    NoFeed(String),
+    /// Not an `http` or `https` address.
+    #[error("{0}")]
+    BadUrl(String),
+    /// The server couldn't be reached.
+    #[error("{0}")]
+    Network(String),
+    /// Any other failure.
     #[error("{0}")]
     Failed(String),
 }
 
 impl From<skvaller_app::Error> for SkvallerError {
     fn from(e: skvaller_app::Error) -> Self {
-        Self::Failed(e.to_string())
+        use skvaller_core::Error as Core;
+        let text = e.to_string();
+        match e {
+            skvaller_app::Error::Core(Core::NoFeed) => Self::NoFeed(text),
+            skvaller_app::Error::Core(Core::BadUrl) => Self::BadUrl(text),
+            skvaller_app::Error::Core(Core::Http(_)) => Self::Network(text),
+            _ => Self::Failed(text),
+        }
     }
 }
 
@@ -189,6 +207,19 @@ impl From<Filter> for View {
             Filter::All => Self::All,
         }
     }
+}
+
+/// The folder a feed is added to.
+#[derive(Debug, uniffi::Enum)]
+pub enum FeedFolder {
+    None,
+    Existing {
+        id: String,
+    },
+    /// A folder with this title, made for it.
+    New {
+        title: String,
+    },
 }
 
 /// Which articles a list holds.
@@ -650,16 +681,47 @@ impl Skvaller {
         Ok(self.runtime.block_on(self.app.remove_account(account_id))?)
     }
 
-    /// Subscribes the local account to the feed at `url` and returns the feed's ID.
-    /// Blocks while it fetches the feed.
+    /// Subscribes the local account to the feed at `url`, or to the one a web page there
+    /// links to, in `folder`, and returns the feed's ID. Blocks while it fetches the feed.
+    ///
+    /// A new folder is made first, as the desktop's form does, and goes again if adding
+    /// the feed fails. One that was there already, with the same title as the cache
+    /// matches it, is the user's, and stays.
     ///
     /// # Errors
     ///
-    /// As `App::add_feed`.
-    pub fn add_feed(&self, account_id: &str, url: &str) -> Result<String> {
-        Ok(self
+    /// As `App::create_folder` and `App::add_feed`.
+    pub fn add_feed(&self, account_id: &str, url: &str, folder: FeedFolder) -> Result<String> {
+        let (folder_id, made) = match folder {
+            FeedFolder::None => (None, None),
+            FeedFolder::Existing { id } => (Some(id), None),
+            FeedFolder::New { title } => {
+                let before = self.app.library(account_id)?.folders;
+                let id = self.app.create_folder(account_id, &title)?;
+                let existed = before.iter().any(|f| f.id == id);
+                (Some(id.clone()), (!existed).then_some(id))
+            }
+        };
+        let added = self
             .runtime
-            .block_on(self.app.add_feed(account_id, url, None))?)
+            .block_on(self.app.add_feed(account_id, url, folder_id.as_deref()));
+        if added.is_err()
+            && let Some(made) = made
+        {
+            // Tidying up: the error the user is told is adding the feed's. An empty
+            // folder left behind is harmless.
+            let _ = self.app.delete_folder(account_id, &made);
+        }
+        Ok(added?)
+    }
+
+    /// Removes a feed of the local account, with its articles, starred ones too.
+    ///
+    /// # Errors
+    ///
+    /// As `App::unsubscribe`.
+    pub fn unsubscribe(&self, account_id: &str, feed_id: &str) -> Result<()> {
+        Ok(self.app.unsubscribe(account_id, feed_id)?)
     }
 
     /// Syncs the account now and blocks until it's done. A failed sync is no error: its

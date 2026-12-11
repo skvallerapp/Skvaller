@@ -136,7 +136,9 @@ fun SkvallerTheme(theme: Theme, ui: Font, size: FontSize, content: @Composable (
         error = palette.error,
         onSurfaceVariant = palette.text2,
         outline = palette.text3,
+        // Dialogs, and menus.
         surfaceContainerHigh = palette.popover,
+        surfaceContainer = palette.popover,
         // A switch's track when off.
         surfaceContainerHighest = palette.sidebar,
     )
@@ -200,6 +202,8 @@ object Icons {
     val Check = lucide("circle-check", "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0", "m9 12 2 2 4-4")
     val Back = lucide("chevron-left", "m15 18-6-6 6-6")
     val Chevron = lucide("chevron-right", "m9 18 6-6-6-6")
+    /** A picker's, as the desktop's. */
+    val UpDown = lucide("chevrons-up-down", "m7 15 5 5 5-5", "m7 9 5-5 5 5")
     val Plus = lucide("plus", "M5 12h14", "M12 5v14")
     val Open = lucide(
         "globe",

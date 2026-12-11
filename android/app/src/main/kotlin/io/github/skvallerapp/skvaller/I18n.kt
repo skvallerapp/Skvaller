@@ -62,6 +62,12 @@ object I18n {
     fun t(key: String, vararg args: Pair<String, String>): String =
         args.fold(messages[key] ?: key) { text, (name, value) -> text.replace("{$name}", value) }
 
+    /** An error's text from the app as a sentence, as the desktop shows it: "Could not reach the server." */
+    fun sentence(text: String): String {
+        val out = text.trim().replaceFirstChar { it.uppercase() }
+        return if (out.isEmpty() || out.last() in ".!?") out else "$out."
+    }
+
     /** The plural form of [key] for [count], with `{count}` filled in. */
     fun count(key: String, count: Long): String =
         t(if (count == 1L) "${key}_one" else "${key}_other", "count" to count.toString())

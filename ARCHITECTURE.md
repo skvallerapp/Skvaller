@@ -200,7 +200,9 @@ The Android app, in Kotlin and Jetpack Compose.
   the cache, and the calls that may wait for the network block, so Kotlin calls
   everything off the main thread. `library` picks the feeds and folders a filter shows
   as the desktop's `ui/tree` does. `watch` hands a Kotlin listener each `Change` and
-  each `SyncStatus`.
+  each `SyncStatus`. `SkvallerError` is flat, its message the text. Besides
+  `Failed`, it has the kinds a screen words itself (`NoFeed`, `BadUrl`, `Network`), as
+  the desktop's add-feed form does.
 - Android needs the app's `Context` in Rust twice, handed over at launch:
   `Native.initTls` for `rustls-platform-verifier`, which checks certificates against the
   system's trust store through the JVM, and `Keyring.initializeNdkContext` for

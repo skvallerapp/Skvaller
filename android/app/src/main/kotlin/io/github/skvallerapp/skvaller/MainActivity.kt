@@ -221,7 +221,13 @@ private fun App() {
                             back()
                             push(AccountKey(id))
                         })
-                        is AccountKey -> AccountScreen(key.accountId, push, back)
+                        is AccountKey -> AccountScreen(key.accountId, push, back, onUnsubscribed = { feedId ->
+                            // The feed's list, open beside the account, closes with what is on it.
+                            val at = backStack.indexOfFirst {
+                                it is ListKey && it.accountId == key.accountId && (it.scope as? ListScope.Feed)?.id == feedId
+                            }
+                            if (at > 0) while (backStack.size > at) backStack.removeAt(backStack.lastIndex)
+                        })
                         is AccountSettingsKey -> AccountSettingsScreen(key.accountId, back, onRemoved = {
                             while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
                         })
