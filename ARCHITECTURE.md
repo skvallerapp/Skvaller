@@ -201,13 +201,15 @@ The Android app, in Kotlin and Jetpack Compose.
   everything off the main thread. `library` picks the feeds and folders a filter shows
   as the desktop's `ui/tree` does. `watch` hands a Kotlin listener each `Change` and
   each `SyncStatus`. `SkvallerError` is flat, its message the text. Besides
-  `Failed`, it has the kinds a screen words itself (`NoFeed`, `BadUrl`, `Network`), as
-  the desktop's add-feed form does.
+  `Failed`, it has the kinds a screen words itself (`NoFeed`, `BadUrl`, `Network`,
+  `Unauthorized`), as the desktop's add-feed and sign-in forms do.
 - Android needs the app's `Context` in Rust twice, handed over at launch:
   `Native.initTls` for `rustls-platform-verifier`, which checks certificates against the
-  system's trust store through the JVM, and `Keyring.initializeNdkContext` for
-  `android-native-keyring-store`, which `Skvaller::open` makes `keyring-core`'s store: the
-  token is kept encrypted under an Android Keystore key, under `KEYCHAIN_SERVICE`. Core's
+  system's trust store through the JVM (core's `tls` runs at most two of those checks at
+  a time: Java's revocation check can load multi-megabyte CRLs into the heap), and
+  `Keyring.initializeNdkContext` for `android-native-keyring-store`, which
+  `Skvaller::open` makes `keyring-core`'s store: the token is kept encrypted under an
+  Android Keystore key, under `KEYCHAIN_SERVICE`. Core's
   `keychain` uses `keyring-core`'s `Entry` for that reason: `keyring`'s refuses on Android
   whatever the store, so `keyring` only sets up the desktop's keychain.
 - The screens are a stack (Navigation 3): accounts, an account's folders and feeds, a

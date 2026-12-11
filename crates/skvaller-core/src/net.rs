@@ -73,7 +73,7 @@ impl Untrusted {
             ips: ips.into(),
         };
         let redirects = guard.clone();
-        let http = reqwest::Client::builder()
+        let http = crate::tls::client()
             .timeout(timeout)
             .user_agent(USER_AGENT)
             .no_proxy()

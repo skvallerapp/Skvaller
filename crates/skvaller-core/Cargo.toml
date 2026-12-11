@@ -33,6 +33,14 @@ xmlparser = "0.13.6"
 [target.'cfg(not(target_os = "android"))'.dependencies]
 keyring = "4.2.0"
 
+# On Android, reqwest's TLS set up again to limit its certificate checks (see `tls.rs`):
+# the same rustls and verifier reqwest uses.
+[target.'cfg(target_os = "android")'.dependencies]
+rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs"] }
+rustls-platform-verifier = "0.7.1"
+# For `block_in_place`, while a check waits its turn.
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 wiremock = "0.6.5"

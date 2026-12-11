@@ -15,6 +15,7 @@ mod seed;
 mod sync;
 mod text;
 mod thumbnail;
+mod tls;
 
 /// Seconds in a day.
 pub(crate) const DAY: i64 = 24 * 60 * 60;

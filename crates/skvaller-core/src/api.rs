@@ -149,7 +149,7 @@ impl Client {
         }
         // No redirects: reqwest resends POST bodies (the password, the write token) on a
         // 307 or 308, even to another host.
-        let http = reqwest::Client::builder()
+        let http = crate::tls::client()
             .connect_timeout(CONNECT_TIMEOUT)
             .read_timeout(READ_TIMEOUT)
             .timeout(REQUEST_TIMEOUT)

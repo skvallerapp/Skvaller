@@ -45,6 +45,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -100,7 +101,9 @@ fun AddAccountScreen(onBack: () -> Unit, onAdded: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val accounts by load { it.accounts() }
     var error by remember { mutableStateOf<String?>(null) }
-    val hasLocal = accounts?.getOrNull().orEmpty().any { it.local }
+    var adding by remember { mutableStateOf(false) }
+    // Unknown until the accounts load: hidden till then, so it doesn't flash.
+    val noLocal = accounts?.getOrNull()?.none { it.local } == true
 
     Column(Modifier.fillMaxSize().background(colors.list)) {
         TopBar(I18n.t("addAccount.title"), onBack = onBack)
@@ -117,14 +120,17 @@ fun AddAccountScreen(onBack: () -> Unit, onAdded: (String) -> Unit) {
             Section(I18n.t("addAccount.selfHosted")) {
                 for (s in SELF_HOSTED) ServiceRow(logo(s), s.title, s.detail) { chosen = s }
             }
-            if (!hasLocal) {
+            if (noLocal) {
                 Section(I18n.t("addAccount.withoutAccount")) {
                     ServiceRow(Icons.Laptop, I18n.t("addAccount.local"), I18n.t("addAccount.localDetail")) {
+                        if (adding) return@ServiceRow
+                        adding = true
+                        error = null
                         scope.launch {
-                            error = null
                             runCatching { withContext(Dispatchers.IO) { store.skvaller.addLocalAccount() } }
                                 .onSuccess { store.bump(); onAdded(it) }
-                                .onFailure { error = I18n.sentence(it.message.orEmpty()) }
+                                .onFailure { if (it !is CancellationException) error = I18n.sentence(it.message.orEmpty()) }
+                            adding = false
                         }
                     }
                     error?.let { Text(it, color = colors.error, fontSize = 14.sp, modifier = Modifier.padding(16.dp, 4.dp)) }
@@ -167,21 +173,24 @@ private fun SignIn(service: Service, back: () -> Unit, onAdded: (String) -> Unit
     val ready = !busy && (service.server != null || server.isNotBlank()) && username.isNotBlank() && password.isNotEmpty()
 
     fun submit() {
-        if (!ready) return
+        if (!ready || busy) return
         val address = service.server ?: serverUrl(server, service == Service.FreshRss).also { server = it }
         // Any other server is named after its address.
         val name = service.title.takeIf { service != Service.Other }
+        // Busy at once, so a second Done or tap in the same frame doesn't sign in again.
+        busy = true
+        error = null
         scope.launch {
-            busy = true
-            error = null
             runCatching { withContext(Dispatchers.IO) { store.skvaller.signIn(address, username, password, name) } }
                 .onSuccess { password = ""; store.bump(); onAdded(it) }
-                .onFailure { error = signInError(service, it) }
+                .onFailure { if (it !is CancellationException) error = signInError(service, it) }
             busy = false
         }
     }
 
-    BackHandler(enabled = !busy, onBack = back)
+    // Always handled: while signing in, Back would otherwise leave the screen, and the
+    // account the sign-in adds would never open.
+    BackHandler { if (!busy) back() }
     Column(Modifier.fillMaxSize().background(colors.list)) {
         TopBar(I18n.t("addAccount.title"), onBack = { if (!busy) back() })
         Column(
