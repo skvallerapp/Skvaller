@@ -1,6 +1,11 @@
 package io.github.skvallerapp.skvaller
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +44,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.group
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -219,10 +225,12 @@ private fun SignIn(
     val focus = remember { FocusRequester() }
     fun Modifier.first(field: String) = if (field == first) focusRequester(focus) else this
     LaunchedEffect(Unit) { focus.requestFocus() }
-    val ready = !busy && (service.server != null || server.isNotBlank()) && username.isNotBlank() && password.isNotEmpty()
+    val filled = (service.server != null || server.isNotBlank()) && username.isNotBlank() && password.isNotEmpty()
+    val ready = !busy && filled
+    val context = LocalContext.current
+    var askedLocalNetwork by rememberSaveable { mutableStateOf(false) }
 
-    fun submit() {
-        if (!ready || busy) return
+    fun signIn() {
         val address = service.server ?: serverUrl(server, service == Service.FreshRss).also { server = it }
         // Any other server is named after its address.
         val name = service.title.takeIf { service != Service.Other }
@@ -234,6 +242,33 @@ private fun SignIn(
                 .onSuccess { password = ""; store.bump(); onAdded(it) }
                 .onFailure { if (it !is CancellationException) error = signInError(service, it) }
             busy = false
+        }
+    }
+
+    val localNetwork = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        askedLocalNetwork = true
+        busy = false
+        // Not after the activity was recreated behind the dialog: the password is gone.
+        if (filled) signIn()
+    }
+
+    fun submit() {
+        // `busy` read live: `ready` is from the last composition, so a second Done or tap in
+        // the same frame still sees it true.
+        if (busy || !filled) return
+        // Android 17 blocks the local network until allowed, where a self-hosted server often
+        // is, and a blocked connection only times out. So the form asks before signing in to
+        // one, once per form, and signs in whatever the answer: the server may be on the
+        // internet.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN && service.server == null && !askedLocalNetwork &&
+            context.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
+        ) {
+            // Busy until the answer, which signing in follows: a second tap would ask
+            // again, and Android answers that at once, as denied.
+            busy = true
+            localNetwork.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        } else {
+            signIn()
         }
     }
 

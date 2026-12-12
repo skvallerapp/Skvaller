@@ -212,6 +212,11 @@ The Android app, in Kotlin and Jetpack Compose.
   Android Keystore key, under `KEYCHAIN_SERVICE`. Core's
   `keychain` uses `keyring-core`'s `Entry` for that reason: `keyring`'s refuses on Android
   whatever the store, so `keyring` only sets up the desktop's keychain.
+- From Android 17 on, reaching the local network needs `ACCESS_LOCAL_NETWORK`; without
+  it a connection only times out. A self-hosted server is often there, and so is
+  everything sync fetches from it: the sign-in form asks for it before signing in to a
+  self-hosted service, once per form, and signs in whatever the answer. The reader needs
+  none: its requests reach only public addresses.
 - The screens are a stack (Navigation 3): accounts, an account's folders and feeds, a
   list, an article. A filter bar (Starred, Unread, All) along the bottom scopes them all.
   On a wide screen the last three are Material's list, detail and extra panes, side by

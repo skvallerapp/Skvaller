@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 17 blocks connections to the local network without it, such as to a
+         self-hosted server at home. Asked for before signing in to one. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
     <!-- largeHeap: the certificate verifier parses revocation lists in the Java heap,
          a few megabytes each, and some devices cap a normal heap at 48 MB. -->
