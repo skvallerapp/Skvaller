@@ -241,7 +241,7 @@ private fun SignIn(
     // account the sign-in adds would never open.
     BackHandler { if (!busy) back() }
     Column(Modifier.fillMaxSize().background(colors.list)) {
-        TopBar(I18n.t(if (again == null) "addAccount.title" else "signIn.submit"), onBack = { if (!busy) back() })
+        TopBar(I18n.t(if (again == null) "addAccount.title" else "signIn.submit"), onBack = back, backEnabled = !busy)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).imePadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

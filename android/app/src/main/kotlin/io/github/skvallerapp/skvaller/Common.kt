@@ -79,6 +79,8 @@ fun emptyText(filter: Filter): String = when (filter) {
 fun TopBar(
     title: String,
     onBack: (() -> Unit)?,
+    /** Off while going back would cut something short, such as a sign-in: dimmed, as the desktop's. */
+    backEnabled: Boolean = true,
     /**
      * The width each side holds, the back button's and the actions', so the title centers.
      * More actions than fit widen their side.
@@ -97,8 +99,12 @@ fun TopBar(
     ) {
         Box(Modifier.width(sides)) {
             if (onBack != null) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.Back, contentDescription = I18n.t("common.back"), tint = colors.text2)
+                IconButton(onClick = onBack, enabled = backEnabled) {
+                    Icon(
+                        Icons.Back,
+                        contentDescription = I18n.t("common.back"),
+                        tint = if (backEnabled) colors.text2 else colors.text2.copy(alpha = 0.4f),
+                    )
                 }
             }
         }
