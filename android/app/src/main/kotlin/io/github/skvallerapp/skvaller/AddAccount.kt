@@ -22,6 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +31,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -207,6 +210,15 @@ private fun SignIn(
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(initialError) }
+    // The first field to fill in takes the focus, and the keyboard opens, as the desktop's.
+    val first = when {
+        again != null -> "password"
+        service.server == null -> "server"
+        else -> "username"
+    }
+    val focus = remember { FocusRequester() }
+    fun Modifier.first(field: String) = if (field == first) focusRequester(focus) else this
+    LaunchedEffect(Unit) { focus.requestFocus() }
     val ready = !busy && (service.server != null || server.isNotBlank()) && username.isNotBlank() && password.isNotEmpty()
 
     fun submit() {
@@ -246,7 +258,7 @@ private fun SignIn(
             }
             if (service.server == null) {
                 OutlinedTextField(
-                    server, { server = it }, Modifier.fillMaxWidth(),
+                    server, { server = it }, Modifier.fillMaxWidth().first("server"),
                     label = { Text(I18n.t("signIn.server")) }, singleLine = true,
                     placeholder = { Text("https://rss.example.com") },
                     keyboardOptions = KeyboardOptions(
@@ -257,7 +269,7 @@ private fun SignIn(
                 )
             }
             OutlinedTextField(
-                username, { username = it }, Modifier.fillMaxWidth(),
+                username, { username = it }, Modifier.fillMaxWidth().first("username"),
                 label = { Text(I18n.t("signIn.${service.userField}")) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = if (service.userField == "email") KeyboardType.Email else KeyboardType.Text,
@@ -266,7 +278,7 @@ private fun SignIn(
                 ),
             )
             OutlinedTextField(
-                password, { password = it }, Modifier.fillMaxWidth(),
+                password, { password = it }, Modifier.fillMaxWidth().first("password"),
                 label = { Text(I18n.t("signIn.${service.passwordField}")) }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
