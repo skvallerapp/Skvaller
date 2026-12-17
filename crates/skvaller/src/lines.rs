@@ -366,15 +366,22 @@ impl Lines {
     }
 
     /// Whether the layout keeps `next`, at `at` in `text`, on the line of the piece it
-    /// touches, which was cut at `from`, however narrow the line: the font joins the
-    /// two into a glyph that doesn't break.
+    /// touches, which was cut at `from`, on a line with room for that piece but not
+    /// both: the font joins the two into a glyph that doesn't break. Parley breaks a
+    /// joined glyph only where the line has room for what comes before the break, so
+    /// the line is between the two widths, not as narrow as can be.
     fn unbroken(&mut self, text: &str, from: usize, at: usize, next: &str) -> bool {
         let run = text.get(from..at + next.len()).unwrap_or_default();
         let key = (run.to_owned(), at - from);
         if let Some(&unbroken) = self.caches.joined.get(&key) {
             return unbroken;
         }
-        let layout = layout(self, run, Some(0.0));
+        let piece = text.get(from..at).unwrap_or_default();
+        let room = f32::midpoint(
+            layout(self, piece, None).width(),
+            layout(self, run, None).width(),
+        );
+        let layout = layout(self, run, Some(room));
         let unbroken = !layout
             .lines()
             .any(|line| line.text_range().start == at - from);

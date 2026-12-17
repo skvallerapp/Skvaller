@@ -121,14 +121,14 @@ impl Pull {
         let (phase, source) = e
             .data()
             .downcast::<NativeWheelData>()
-            .map_or((BlitzWheelPhase::Moved, BlitzScrollSource::Unknown), |d| {
+            .map_or((BlitzWheelPhase::Moved, BlitzWheelSource::Unknown), |d| {
                 (d.phase(), d.source())
             });
         // A wheel that turns in lines is a wheel, whatever the platform says.
         let source = if pixels {
             source
         } else {
-            BlitzScrollSource::Wheel
+            BlitzWheelSource::Wheel
         };
         let zoom = e.modifiers().ctrl();
         if self.run(|o, now, edges| o.wheel(now, (dx, dy), zoom, (phase, source), edges)) {

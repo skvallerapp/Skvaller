@@ -15,16 +15,14 @@ skvaller-core = { path = "crates/skvaller-core", version = "0.1.0" }
 
 # Blitz and Dioxus Native move fast and aren't on crates.io in this form, so they come
 # from a fork pinned to one commit. The fork adds what upstream lacks: single-select
-# <select> (upstream PR #1321), a masked <input type=password>, iframe scrolling through
-# MountedData, an app-set HTTP client, request filter and URL schemes, a 32 MB cap on
-# decoded images, a wheel event's phase and source, button releases outside the window,
-# redraws on a system theme change, more than one window, a window whose close button
-# the app handles, a new window kept hidden until its first frame is painted, glyph
-# caching so emoji don't panic Vello GPU, the bullet font kept with an embedder's fonts,
-# word and line selection on double and triple click in page text, and smaller fixes.
-# The fork pins AnyRender to 814e100d: AnyRender's main renamed anyrender_vello_hybrid
-# to anyrender_vello_gpu and changed its API.
-dioxus-native = { git = "https://github.com/SinderC/blitz", rev = "86c6668a", default-features = false }
+# <select> (upstream PR #1321), iframe scrolling through MountedData, srcdoc frames that
+# never navigate themselves, an app-set HTTP client, request filter and URL schemes, a
+# 32 MB cap on decoded images, button releases outside the window, redraws on a system
+# theme change, more than one window, a window whose close button the app handles, a new
+# window kept hidden until its first frame is painted, glyph caching so emoji don't panic
+# Vello GPU, the bullet font kept with an embedder's fonts, word and line selection on
+# double and triple click in page text, and smaller fixes.
+dioxus-native = { git = "https://github.com/SinderC/blitz", rev = "c02b43cc", default-features = false }
 
 dirs = "7.0.0"
 icu_calendar = { version = "2.4.0", default-features = false }
@@ -40,7 +38,7 @@ muda = { version = "0.20.0", default-features = false }
 objc2 = { version = "0.6.5", default-features = false, features = ["std"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSDockTile", "NSResponder", "NSView", "NSWindow"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSNotification", "NSString"] }
-parley = { version = "0.12.0", default-features = false, features = ["std"] }
+parley = { version = "0.14.0", default-features = false, features = ["std"] }
 rfd = "0.17.2"
 serde = { version = "1.0.229", default-features = false }
 serde_json = "1.0.154"
@@ -114,24 +112,24 @@ literal_string_with_formatting_args = "allow"
 # Dependencies we don't control pull in several versions of the same crates.
 multiple_crate_versions = "allow"
 
-# winit from a fork, pinned to one commit, in place of the beta.4 that Blitz takes from
+# winit from a fork, pinned to one commit, in place of the beta.5 that Blitz takes from
 # crates.io. On Windows it adds a precision touchpad read through DirectManipulation, and
 # the system's resize borders on a window without a title bar
 # (`with_undecorated_resize_borders`, chrome.rs). Every crate of the fork, so they don't
 # mix with crates.io's.
 [patch.crates-io]
-dpi = { git = "https://github.com/SinderC/winit", rev = "ddb79aa3" }
-winit = { git = "https://github.com/SinderC/winit", rev = "ddb79aa3" }
-winit-android = { git = "https://github.com/SinderC/winit", rev = "ddb79aa3" }
-winit-appkit = { git = "https://github.com/SinderC/winit", rev = "ddb79aa3" }
-winit-common = { git = "https://github.com/SinderC/winit", rev = "ddb79aa3" }
-winit-core = { git = "https://github.com/SinderC/winit", rev = "ddb79aa3" }
-winit-orbital = { git = "https://github.com/SinderC/winit", rev = "ddb79aa3" }
-winit-uikit = { git = "https://github.com/SinderC/winit", rev = "ddb79aa3" }
-winit-wayland = { git = "https://github.com/SinderC/winit", rev = "ddb79aa3" }
-winit-web = { git = "https://github.com/SinderC/winit", rev = "ddb79aa3" }
-winit-win32 = { git = "https://github.com/SinderC/winit", rev = "ddb79aa3" }
-winit-x11 = { git = "https://github.com/SinderC/winit", rev = "ddb79aa3" }
+dpi = { git = "https://github.com/SinderC/winit", rev = "534f547c" }
+winit = { git = "https://github.com/SinderC/winit", rev = "534f547c" }
+winit-android = { git = "https://github.com/SinderC/winit", rev = "534f547c" }
+winit-appkit = { git = "https://github.com/SinderC/winit", rev = "534f547c" }
+winit-common = { git = "https://github.com/SinderC/winit", rev = "534f547c" }
+winit-core = { git = "https://github.com/SinderC/winit", rev = "534f547c" }
+winit-orbital = { git = "https://github.com/SinderC/winit", rev = "534f547c" }
+winit-uikit = { git = "https://github.com/SinderC/winit", rev = "534f547c" }
+winit-wayland = { git = "https://github.com/SinderC/winit", rev = "534f547c" }
+winit-web = { git = "https://github.com/SinderC/winit", rev = "534f547c" }
+winit-win32 = { git = "https://github.com/SinderC/winit", rev = "534f547c" }
+winit-x11 = { git = "https://github.com/SinderC/winit", rev = "534f547c" }
 
 # Debug builds optimize the dependencies: unoptimized Blitz, Stylo and Vello scroll
 # and lay out too slowly to judge the app by. The workspace's crates stay quick to

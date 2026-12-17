@@ -15,7 +15,7 @@
 
 use std::time::{Duration, Instant};
 
-use dioxus_native::{BlitzScrollSource as Source, BlitzWheelPhase as Phase};
+use dioxus_native::{BlitzWheelPhase as Phase, BlitzWheelSource as Source};
 
 /// The rubber band's give: the further the pull, the less the list follows.
 const GIVE: f64 = 0.55;
@@ -285,7 +285,7 @@ impl Overscroll {
         match phase {
             Phase::Started => self.began(edges),
             Phase::Moved => {}
-            Phase::Ended => {
+            Phase::Ended | Phase::Cancelled => {
                 // The fingers lifted: a stretched list springs back, or refreshes, at
                 // once. The momentum that follows neither stretches it nor scrolls it.
                 if self.pull != 0.0 {

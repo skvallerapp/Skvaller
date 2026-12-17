@@ -311,7 +311,7 @@ pub(super) fn Viewport() -> Element {
     });
     let mut keeper = use_hook(|| CopyValue::new(Keeper::default()));
     // The list's scroll to where it holds, while it waits for the layout, and where to.
-    let mut pending = use_hook(|| CopyValue::new(None::<(f64, dioxus_core::Task)>));
+    let mut pending = use_hook(|| CopyValue::new(None::<(f64, dioxus_vdom::Task)>));
     let mut top = use_signal(|| 0.0_f64);
     let mut mounted = use_signal(|| None::<Rc<MountedData>>);
     let pull = use_hook(|| {

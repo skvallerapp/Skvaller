@@ -16,7 +16,7 @@ use dioxus_html::geometry::WheelDelta;
 use dioxus_html::input_data::MouseButton;
 use dioxus_native::prelude::*;
 use dioxus_native::{
-    BlitzScrollSource, BlitzWheelPhase, NativeWheelData, use_window, use_window_event, use_windows,
+    BlitzWheelPhase, BlitzWheelSource, NativeWheelData, use_window, use_window_event, use_windows,
 };
 use skvaller_app::{
     App, Changed, Error as AppError, FontSize, LIST_WIDTH, Layout, Library, MarkReadOn, Notice,
@@ -608,7 +608,7 @@ impl Reading {
         };
         // Not the calling component's task: a field that closes its own overlay, as the
         // rename field does on Enter, goes away in the same render, and its tasks with it.
-        dioxus_core::spawn_forever(async move {
+        dioxus_vdom::spawn_forever(async move {
             focus(&root, "the window's root").await;
         });
     }
@@ -634,7 +634,7 @@ impl Reading {
                 let (app, generation) = (Arc::clone(app), *self.mark_generation.peek());
                 // Not the calling component's task: a row's list or the search bar can go
                 // away within the delay, as a search is typed or closed.
-                dioxus_core::spawn_forever(async move {
+                dioxus_vdom::spawn_forever(async move {
                     tokio::time::sleep(MARK_READ_DELAY).await;
                     // Unless another article opened, or the setting changed, meanwhile.
                     if *self.mark_generation.peek() == generation
@@ -718,7 +718,7 @@ impl Reading {
         // Not the calling component's tasks: the toolbar button that started a load goes
         // with the article, and the load must still finish or be dropped by `request`.
         if hold {
-            dioxus_core::spawn_forever(async move {
+            dioxus_vdom::spawn_forever(async move {
                 tokio::time::sleep(READER_VIEW_HOLD).await;
                 // Copied out: a guard held into the block would make the write panic.
                 let now = {
@@ -731,7 +731,7 @@ impl Reading {
             });
         }
         let app = Arc::clone(app);
-        dioxus_core::spawn_forever(async move {
+        dioxus_vdom::spawn_forever(async move {
             let result = app.full_text(&account, &id, retry).await;
             if self.reader_view.peek().request != request {
                 return;
@@ -982,7 +982,7 @@ impl Reading {
         let heard = cache.peek().library;
         // Not the calling component's task, which may go away first: the rows would
         // stay.
-        dioxus_core::spawn_forever(async move {
+        dioxus_vdom::spawn_forever(async move {
             tokio::time::sleep(LEAVING_STAYS).await;
             // Let go before the library loads again without them, they would show again
             // until it does: wait for it, a few frames at most.
@@ -1017,7 +1017,7 @@ impl Reading {
         let mut ghost = self.ghost;
         // Not the calling component's task, which may go away first: the ghost would
         // stay.
-        dioxus_core::spawn_forever(async move {
+        dioxus_vdom::spawn_forever(async move {
             tokio::time::sleep(GHOST_STAYS).await;
             // A selection or another mark-all meanwhile already replaced it.
             let current = ghost
@@ -1778,7 +1778,7 @@ pub(crate) async fn reachable(el: &MountedData, target: f64) -> f64 {
 fn scroll_list(
     el: Rc<MountedData>,
     target: f64,
-    mut pending: CopyValue<Option<(f64, dioxus_core::Task)>>,
+    mut pending: CopyValue<Option<(f64, dioxus_vdom::Task)>>,
     mut top: Signal<f64>,
     what: &'static str,
 ) {

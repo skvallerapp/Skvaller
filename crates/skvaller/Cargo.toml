@@ -16,7 +16,7 @@ default = ["skia"]
 # Renderers: Skia by default; the Vello ones for comparison. Vello hybrid takes about 30%
 # more CPU to scroll and panics on color emoji in an article.
 skia = ["dioxus-native/skia"]
-hybrid = ["dioxus-native/vello-hybrid"]
+hybrid = ["dioxus-native/vello-gpu"]
 cpu = ["dioxus-native/vello-cpu-pixels"]
 # Prints each frame's time, for measuring scrolling.
 log-frame-times = ["dioxus-native/log-frame-times"]
